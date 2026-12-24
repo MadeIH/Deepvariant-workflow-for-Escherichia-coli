@@ -114,8 +114,11 @@ CHECKSUMS_FILE="${RUN_DIR}/checksums_inputs.sha256"
 : > "${COMMANDS_LOG}"
 
 CURRENT_STEP="init"
-on_error() {
+# An EXIT trap is used because Bash does not run ERR traps inside functions
+# such as run_step, so step failures would go unrecorded.
+on_exit() {
   local rc=$?
+  [[ "${rc}" -ne 0 ]] || return 0
   echo "ERROR: Pipeline stopped at step '${CURRENT_STEP}' (exit code ${rc})." >&2
   echo "       Inspect log: ${RUN_DIR}/logs/${CURRENT_STEP}.log" >&2
   {
@@ -123,9 +126,8 @@ on_error() {
     echo "END_UTC         : $(date -u '+%Y-%m-%dT%H:%M:%SZ')"
     echo "STATUS          : FAILED (step=${CURRENT_STEP}, exit_code=${rc})"
   } >> "${METADATA_FILE}"
-  exit "${rc}"
 }
-trap on_error ERR
+trap on_exit EXIT
 
 run_step() {
   local step_name="$1"

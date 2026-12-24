@@ -123,6 +123,14 @@ have() {
   return "${ok}"
 }
 
+# Split multiallelic sites and left-align indels so that equivalent variants
+# from different callers have the same representation.
+normalize_vcf() {
+  local ref="$1" in_vcf="$2" out_vcf="$3"
+  bcftools norm -m -any -f "${ref}" -Oz -o "${out_vcf}" "${in_vcf}"
+  tabix -f -p vcf "${out_vcf}"
+}
+
 count_records() { bcftools view -H "$@" | wc -l; }
 
 sn_block() {
@@ -227,9 +235,12 @@ if have "${SRA_BAM}"; then
   samtools coverage "${SRA_BAM}" > "${SRA_COV_OUT}"
 fi
 
-if [[ -f "${SRA_BCF_VCF}" && -f "${SRA_HAP_VCF}" ]]; then
+if [[ -f "${SRA_BCF_VCF}" && -f "${SRA_HAP_VCF}" ]] && have "${SRA_REF}"; then
   mkdir -p "${CMP_DIR}"
-  bcftools isec -c none -p "${TMP_DIR}/isec_cmp" "${SRA_HAP_VCF}" "${SRA_BCF_VCF}"
+  normalize_vcf "${SRA_REF}" "${SRA_HAP_VCF}" "${TMP_DIR}/deepvariant.norm.vcf.gz"
+  normalize_vcf "${SRA_REF}" "${SRA_BCF_VCF}" "${TMP_DIR}/bcftools.norm.vcf.gz"
+  bcftools isec -c none -p "${TMP_DIR}/isec_cmp" \
+    "${TMP_DIR}/deepvariant.norm.vcf.gz" "${TMP_DIR}/bcftools.norm.vcf.gz"
   mv -f "${TMP_DIR}/isec_cmp/0000.vcf" "${CMP_DIR}/only_deepvariant.vcf"
   mv -f "${TMP_DIR}/isec_cmp/0001.vcf" "${CMP_DIR}/only_bcftools.vcf"
   mv -f "${TMP_DIR}/isec_cmp/0002.vcf" "${CMP_DIR}/shared.vcf"
@@ -318,7 +329,7 @@ fi
     echo "  bcftools only    : $(count_records "${CMP_DIR}/only_bcftools.vcf")"
     echo "  Shared           : $(count_records "${CMP_DIR}/shared.vcf")"
   else
-    echo "  Not available: missing ${SRA_BCF_VCF}"
+    echo "  Not available: requires ${SRA_HAP_VCF}, ${SRA_BCF_VCF} and ${SRA_REF}"
   fi
 
   if (( ${#MISSING[@]} > 0 )); then
