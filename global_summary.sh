@@ -1,15 +1,5 @@
 #!/usr/bin/env bash
-# ==============================================================================
-# Consolidated Results & Evidence Summary (DeepVariant v1.10.0, E. coli)
-#   Test 1: Controlled synthetic benchmark (NC_000913.3, 100 kb, wgsim)
-#   Test 2: Real SRA dataset (SRR2584863 vs CP000819.1 REL606, 4.63 Mb)
-#
-# Usage:
-#   ./global_summary.sh --run-dir <RUN_DIR> [--sra-input-dir <DIR>]
-#   ./global_summary.sh [--syn-dir DIR] [--sra-input-dir DIR] \
-#                       [--sra-fastp-dir DIR] [--sra-out-dir DIR] \
-#                       [--report-dir DIR]
-# ==============================================================================
+
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
