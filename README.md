@@ -1,0 +1,192 @@
+# DeepVariant Workflow for *Escherichia coli*
+
+![DeepVariant 1.10.0](https://img.shields.io/badge/DeepVariant-1.10.0-4a4a4a)
+![Docker: digest-pinned](https://img.shields.io/badge/Docker-digest--pinned-4a4a4a)
+![Conda: dv-ecoli-repro](https://img.shields.io/badge/Conda-dv--ecoli--repro-4a4a4a)
+![Shell: Bash](https://img.shields.io/badge/Shell-Bash-4a4a4a)
+[![License: MIT](https://img.shields.io/badge/License-MIT-4a4a4a)](LICENSE)
+
+A reproducible Bash pipeline that runs Google DeepVariant, a variant caller trained on human genomes, on a haploid bacterium.
+It scores the calls against a known synthetic truth set, then compares them with `bcftools` on real Illumina data.
+
+> **Experimental, off-label use.** DeepVariant's pretrained models were built for diploid human samples. This repository evaluates how the tool behaves on *E. coli*; it is not a validated bacterial or clinical pipeline.
+
+## How it works
+
+```mermaid
+flowchart TD
+    CFG["config.sh<br/>versions, seeds, thresholds"] --> RUN["run_all.sh<br/>creates runs/RUN_ID/"]
+
+    RUN --> SYN
+    RUN --> SRA
+
+    subgraph SYN["Test 1: synthetic_test/ (known truth)"]
+        S1["Trim K-12 reference<br/>to 100 kb"] --> S2["Inject SNPs and<br/>simulate reads"]
+        S2 --> S3["bwa mem"]
+        S3 --> S4["DeepVariant<br/>haploid mode"]
+        S4 --> S5["Filter and set<br/>ploidy to 1"]
+    end
+
+    subgraph SRA["Test 2: sra_test/ (real reads)"]
+        R1["Fetch SRR2584863<br/>and REL606"] --> R2["fastp"]
+        R2 --> R3["bwa mem"]
+        R3 --> R4["DeepVariant<br/>haploid mode"]
+        R3 --> R5["bcftools call<br/>--ploidy 1"]
+        R4 --> R6["Filter, ploidy 1,<br/>list sites for IGV"]
+    end
+
+    S5 --> SUM["global_summary.sh<br/>runs/RUN_ID/report/"]
+    R5 --> SUM
+    R6 --> SUM
+    SUM --> CMP["compare_runs.sh<br/>run A vs. run B"]
+```
+
+| | Test 1: synthetic | Test 2: real data |
+| --- | --- | --- |
+| **Question** | Does the haploid workflow recover variants we planted? | How does it behave on real sequencing noise, and where does it disagree with `bcftools`? |
+| **Reference** | *E. coli* K-12 MG1655, `NC_000913.3`, first 100 kb | *E. coli* B REL606, `CP000819.1`, full chromosome |
+| **Reads** | Simulated 2×150 bp (`wgsim`) | `SRR2584863`, Illumina 2×150 bp |
+| **Evidence** | TP, FP, FN, precision, recall and F1 | Concordance, allele fractions and manual review; no truth set |
+
+## Engineering and reproducibility highlights
+
+- **Pinned software.** `environment.yml` fixes the version of every analysis tool. `config.sh` pins the DeepVariant image by SHA256 digest, so a moved tag cannot change the caller.
+- **Controlled sources of variation.** Mutation and read simulation use seed `42`, `fastp` runs on one thread to keep read order stable, `bwa mem` uses a fixed batch size (`-K 100000000`), and FASTQ files are compressed without timestamps (`gzip -n`).
+- **Contained execution.** DeepVariant runs as the calling user (`--user "$(id -u):$(id -g)"`) instead of root. Reference and BAM mounts are read-only (`:ro`), and `MPLCONFIGDIR=/tmp` keeps Matplotlib from needing a writable home directory.
+- **Isolated runs.** Each execution gets its own `runs/<RUN_ID>/` folder. The pipeline refuses to reuse an existing one.
+- **Audit trail.** Every run stores its tool versions and parameters (`run_metadata.txt`), the commands of each step (`commands.log`), input hashes (`checksums_inputs.sha256`) and report hashes (`report/MANIFEST.sha256`).
+- **A testable reproducibility claim.** `compare_runs.sh` diffs variant records and key metrics between two runs, and exits non-zero if anything differs.
+
+## Quick start
+
+**Requirements:** Linux x86-64, Conda (or Mamba), and Docker usable without `sudo`. The DeepVariant image is a download of about 2 GB.
+
+### 1. Set up
+
+```bash
+git clone https://github.com/MadeIH/Deepvariant-workflow-for-Escherichia-coli.git
+cd Deepvariant-workflow-for-Escherichia-coli
+chmod +x *.sh */scripts/*.sh
+conda env create -f environment.yml
+conda activate dv-ecoli-repro
+```
+
+The `chmod` is required: `run_all.sh` executes each step script directly.
+
+### 2. Run the synthetic test
+
+This is the fastest way to check an installation. It takes a few minutes at most once the image is downloaded, and uses the reference already in the repository.
+
+```bash
+./run_all.sh --run-id demo_A --skip-sra
+cat runs/demo_A/report/summary_metrics_report.txt
+```
+
+The summary ends with a `[WARNING]` listing missing Test 2 files. That is expected with `--skip-sra`.
+
+### 3. Check that it reproduces
+
+```bash
+./run_all.sh --run-id demo_B --skip-sra
+./compare_runs.sh --vcf \
+  runs/demo_A/synthetic_test/output/ecoli_haploid_final.vcf.gz \
+  runs/demo_B/synthetic_test/output/ecoli_haploid_final.vcf.gz
+```
+
+### 4. Run the full evaluation
+
+This adds Test 2, which downloads the reads from NCBI SRA on first use. Allow about 1 GB of disk space for the cached reads and one run, plus about 0.5 GB for each further run.
+
+```bash
+./run_all.sh --run-id full_A
+./run_all.sh --run-id full_B
+./compare_runs.sh runs/full_A runs/full_B
+```
+
+Comparing two run folders requires both tests in each. Folders created with `--skip-sra` or `--skip-synthetic` are reported as failures because files are missing.
+
+| `run_all.sh` option | Effect |
+| --- | --- |
+| `--run-id NAME` | Names the run folder (default: UTC timestamp) |
+| `--skip-synthetic` / `--skip-sra` | Skips Test 1 / Test 2 |
+| `--force-download` | Downloads references and reads again, even if cached |
+
+## Reading the results
+
+Start with `runs/<RUN_ID>/report/summary_metrics_report.txt`. The **[Interpretation Guide](docs/INTERPRETATION_GUIDE.md)** explains how to read the report: what looks normal, what should worry you, what to do next, and what the output does *not* prove.
+
+## Repository layout
+
+```text
+.
+├── config.sh                  # Versions, seeds, thresholds and paths
+├── environment.yml            # Conda environment (dv-ecoli-repro)
+├── run_all.sh                 # Runs every step into runs/<RUN_ID>/
+├── global_summary.sh          # Builds the consolidated report
+├── compare_runs.sh            # Checks two runs for identical results
+├── docs/
+│   └── INTERPRETATION_GUIDE.md
+├── synthetic_test/
+│   ├── scripts/               # Test 1 steps and the SNP injector
+│   ├── input/                 # K-12 reference: full and 100 kb
+│   ├── induced/               # Example mutant genome and truth VCF
+│   └── wgsim/                 # Example simulated reads and BAM
+├── sra_test/
+│   ├── scripts/               # Test 2 steps
+│   └── input/                 # REL606 reference; SRA reads are cached here
+└── runs/<RUN_ID>/             # Created at run time, not part of the repository
+    ├── run_metadata.txt
+    ├── commands.log
+    ├── checksums_inputs.sha256
+    ├── logs/                  # One log per step
+    ├── synthetic_test/        # Test 1 working files
+    ├── sra_test/              # Test 2 working files
+    └── report/                # Consolidated deliverables
+```
+
+Every step script can also run on its own; use `--help` to see its options.
+
+## Configuration
+
+Defaults live in [`config.sh`](config.sh). Override any of them with an environment variable, without editing the file:
+
+```bash
+MAX_THREADS=4 FILTER_MIN_DP=15 ./run_all.sh --run-id stricter_depth
+```
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `DEEPVARIANT_VERSION`, `DEEPVARIANT_DIGEST` | `1.10.0`, `sha256:962e5a83…` | Exact caller image; change both together |
+| `DEEPVARIANT_MODEL_TYPE` | `WGS` | Pretrained model |
+| `MAX_THREADS` | `8` | Upper limit on CPU threads and DeepVariant shards |
+| `FASTP_THREADS` | `1` | Keep at `1` for a stable read order |
+| `BWA_BATCH_BASES` | `100000000` | Fixed `bwa mem -K` batch size |
+| `MUT_SEED`, `WGSIM_SEED` | `42`, `42` | Seeds for SNP injection and read simulation |
+| `FILTER_MIN_DP`, `FILTER_MIN_GQ` | `10`, `20` | Minimum depth and genotype quality for final DeepVariant calls |
+| `BCFTOOLS_MIN_QUAL` | `20` | Minimum `QUAL` for `bcftools` calls, which also use `FILTER_MIN_DP` |
+| `SRA_MARKDUP` | `no` | Leave at `no` with `run_all.sh`: `yes` renames the BAM and later steps do not find it |
+
+## Scope and caveats
+
+- **No diploid control.** The pipeline does not run DeepVariant without `--haploid_contigs`, so the effect of that option is taken from its documentation, not measured here.
+- **The synthetic test checks mechanics, not real-world accuracy.** It contains SNPs only, and `wgsim` does not reproduce the systematic errors of a real sequencer.
+- **Agreement is not truth.** Test 2 has no truth set. DeepVariant and `bcftools` also read the same BAM, so they can share alignment errors.
+- **Normalization is one-sided.** `bcftools` calls are normalized with `bcftools norm`, but DeepVariant calls are not normalized before the two are intersected. Some indel and multiallelic differences may therefore be differences of notation. The guide includes a [symmetric comparison](docs/INTERPRETATION_GUIDE.md#normalize-before-you-count-disagreements) to run before drawing conclusions.
+- **One sample, one close reference.** Results do not transfer automatically to other strains, coverages or more distant references.
+
+## Roadmap
+
+- [ ] Normalize DeepVariant calls inside `global_summary.sh` before `bcftools isec`
+- [ ] Add a control run without `--haploid_contigs`
+- [ ] Add indels to the synthetic benchmark (`artificialmutation.py --with-indels` already generates them)
+- [ ] Compare against Snippy, FreeBayes and GATK
+- [ ] Test strains at increasing genetic distance from the reference
+
+## References
+
+1. Poplin, R., et al. (2018). A universal SNP and small-indel variant caller using deep neural networks. *Nature Biotechnology*, 36(10), 983–987. <https://doi.org/10.1038/nbt.4235>
+2. Bush, S. J., et al. (2020). Genomic diversity affects the accuracy of bacterial single-nucleotide polymorphism-calling pipelines. *GigaScience*, 9(2), giaa007. <https://doi.org/10.1093/gigascience/giaa007>
+
+## License
+
+Released under the [MIT License](LICENSE).
