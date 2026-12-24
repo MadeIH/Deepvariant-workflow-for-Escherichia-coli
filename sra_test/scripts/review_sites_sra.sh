@@ -1,0 +1,119 @@
+#!/usr/bin/env bash
+# ==============================================================================
+# Test 2 - Step 8: Extract sites for manual inspection in IGV:
+#   1) PASS variants with VAF < 0.85            (filtered haploid VCF)
+#   2) RefCall sites with VAF 0.20-0.80, DP>=10 (raw DeepVariant VCF)
+# Generates TSV (with BAM mean MAPQ & MAPQ0 counts), windowed BED, and an IGV
+# batch script using dynamically resolved paths.
+#
+# Usage:
+#   ./review_sites_sra.sh [--ref FASTA] [--bam BAM] [--out-dir DIR] [--sra-id ID]
+# ==============================================================================
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=../../config.sh
+source "${SCRIPT_DIR}/../../config.sh"
+
+REF_FASTA="${SRA_CACHE_DIR}/${SRA_REF_NAME}"
+OUT_DIR="${SRA_BASE_DIR}/output"
+ACCESSION="${SRA_ID}"
+BAM_FILE=""
+WINDOW=100
+
+usage() {
+  cat <<EOF
+Usage: $(basename "$0") [options]
+
+Options:
+  --ref FASTA    Reference FASTA (default: ${SRA_CACHE_DIR}/${SRA_REF_NAME})
+  --bam BAM      Sorted, indexed BAM file (default: <out-dir>/<sra-id>.sorted.bam)
+  --out-dir DIR  Output directory containing DeepVariant VCFs (default: ${SRA_BASE_DIR}/output)
+  --sra-id ID    SRA run accession (default: ${SRA_ID})
+  --window BP    Flanking window size on each side for BED/IGV (default: 100)
+  -h, --help     Show this help message
+EOF
+}
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --ref)     REF_FASTA="$2"; shift 2 ;;
+    --bam)     BAM_FILE="$2"; shift 2 ;;
+    --out-dir) OUT_DIR="$2"; shift 2 ;;
+    --sra-id)  ACCESSION="$2"; shift 2 ;;
+    --window)  WINDOW="$2"; shift 2 ;;
+    -h|--help) usage; exit 0 ;;
+    *) echo "ERROR: Unknown option: $1" >&2; usage >&2; exit 1 ;;
+  esac
+done
+
+require_tools bcftools samtools
+
+BAM_FILE="${BAM_FILE:-${OUT_DIR}/${ACCESSION}.sorted.bam}"
+RAW_VCF="${OUT_DIR}/${ACCESSION}_dv.vcf.gz"
+HAP_VCF="${OUT_DIR}/${ACCESSION}_dv.haploid.vcf.gz"
+REVIEW_DIR="${OUT_DIR}/review"
+
+for f in "${REF_FASTA}" "${BAM_FILE}" "${RAW_VCF}" "${HAP_VCF}"; do
+  if [[ ! -f "${f}" ]]; then
+    echo "ERROR: Required file not found: ${f}" >&2
+    exit 1
+  fi
+done
+
+if [[ ! -f "${BAM_FILE}.bai" && ! -f "${BAM_FILE}.csi" ]]; then
+  echo "ERROR: Missing BAM index (.bai or .csi) for: ${BAM_FILE}" >&2
+  exit 1
+fi
+
+mkdir -p "${REVIEW_DIR}/snapshots"
+
+REF_ABS="$(abs_path "${REF_FASTA}")"
+BAM_ABS="$(abs_path "${BAM_FILE}")"
+RAW_ABS="$(abs_path "${RAW_VCF}")"
+REVIEW_ABS="$(abs_path "${REVIEW_DIR}")"
+
+REVIEW_TSV="${REVIEW_DIR}/${ACCESSION}_review_sites.tsv"
+REVIEW_BED="${REVIEW_DIR}/${ACCESSION}_review_sites.bed"
+IGV_BATCH="${REVIEW_DIR}/${ACCESSION}_igv_batch.txt"
+
+QFMT='%CHROM\t%POS\t%REF\t%ALT\t%QUAL\t%FILTER\t[%GT\t%DP\t%GQ\t%AD\t%VAF]\n'
+
+# --- Site table with BAM mean MAPQ and MAPQ=0 read counts ---------------------
+echo -e "CATEGORY\tCHROM\tPOS\tREF\tALT\tQUAL\tFILTER\tGT\tDP\tGQ\tAD\tVAF\tMEAN_MAPQ\tMAPQ0_READS" > "${REVIEW_TSV}"
+{
+  bcftools query -i 'FMT/VAF<0.85' -f "PASS_lowVAF\t${QFMT}" "${HAP_VCF}"
+  bcftools query -i "FILTER=\"RefCall\" && FMT/DP>=${FILTER_MIN_DP} && FMT/VAF>=0.20 && FMT/VAF<=0.80" \
+    -f "RefCall_midVAF\t${QFMT}" "${RAW_VCF}"
+} | while IFS=$'\t' read -r cat chrom pos rest; do
+      mapq="$(samtools view "${BAM_ABS}" "${chrom}:${pos}-${pos}" | awk '{s+=$5; n++; if($5==0) z++} END{printf "%.1f\t%d", (n?s/n:0), z+0}')"
+      echo -e "${cat}\t${chrom}\t${pos}\t${rest}\t${mapq}"
+    done >> "${REVIEW_TSV}"
+
+N_SITES=$(( $(wc -l < "${REVIEW_TSV}") - 1 ))
+
+# --- Windowed BED (0-based) ---------------------------------------------------
+awk -v w="${WINDOW}" 'BEGIN{OFS="\t"} NR>1{s=$3-1-w; if(s<0)s=0; print $2, s, $3+w, $1"_"$3}' \
+  "${REVIEW_TSV}" > "${REVIEW_BED}"
+
+# --- IGV batch script (Tools > Run Batch Script in IGV Desktop) ---------------
+{
+  echo "new"
+  echo "genome \"${REF_ABS}\""
+  echo "load \"${BAM_ABS}\""
+  echo "load \"${RAW_ABS}\""
+  echo "snapshotDirectory \"${REVIEW_ABS}/snapshots\""
+  echo "maxPanelHeight 600"
+  awk -v w="${WINDOW}" 'NR>1{s=$3-w; if(s<1)s=1; printf "goto %s:%d-%d\nsnapshot %s_%s.png\n", $2, s, $3+w, $1, $3}' "${REVIEW_TSV}"
+} > "${IGV_BATCH}"
+
+echo "=== Sites flagged for manual review (${ACCESSION}): ${N_SITES} ==="
+if command -v column >/dev/null 2>&1; then
+  column -t -s $'\t' "${REVIEW_TSV}"
+else
+  cat "${REVIEW_TSV}"
+fi
+echo ""
+echo "TSV table : ${REVIEW_TSV}"
+echo "BED file  : ${REVIEW_BED}"
+echo "IGV batch : ${IGV_BATCH}  (IGV Desktop > Tools > Run Batch Script)"
