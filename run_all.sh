@@ -1,12 +1,5 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# Master Reproducible Pipeline Runner (E. coli DeepVariant Benchmark)
-#
-# Runs every step of Test 1 (synthetic 100 kb) and Test 2 (real SRA SRR2584863)
-# in order inside a brand-new run directory (runs/<RUN_ID>/), stopping
-# immediately on any failure. Records tool versions, Docker digest, parameters,
-# input checksums, commands, and per-step logs.
-#
 # Usage:
 #   ./run_all.sh [--run-id NAME] [--force-download] [--skip-synthetic] [--skip-sra]
 # ==============================================================================
