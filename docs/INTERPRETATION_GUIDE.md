@@ -63,7 +63,7 @@ Three design choices affect interpretation:
 
 - **SNP micro-clusters.** Isolated SNPs are easy for most callers. The injector also places some SNPs 3–25 bp apart, so that the model sees several differences inside one pileup window.
 - **A close reference.** Accuracy of bacterial SNP calling drops as the sample diverges from the reference ([Bush et al., 2020](#10-references)). REL606 is the LTEE ancestor, which keeps that bias small. Expect harder conditions with a distant reference.
-- **No duplicate marking by default.** In a small genome at high depth, independent fragments can start and end at the same position by chance, and marking them would discard valid evidence. Check the duplication rate reported by `fastp` before accepting this default for another dataset.
+- **No duplicate marking by default.** In a small genome at high depth, independent fragments can start and end at the same position by chance, and marking them would discard valid evidence. Check the duplication rate reported by `fastp` before accepting this default for another dataset. Set `SRA_MARKDUP=yes` to change it.
 
 ## 3. Before reading any variant
 
@@ -71,7 +71,7 @@ Confirm that the run is complete and the data are sound. A problem here invalida
 
 ### Did the run finish?
 
-Open `runs/<RUN_ID>/run_metadata.txt`. A complete run ends with `STATUS : SUCCESS`. **If that line is missing, treat the run as incomplete.** In `commands.log`, the step that failed is the last one with a `START` line and no `DONE` line; its output is in `logs/`.
+Open `runs/<RUN_ID>/run_metadata.txt`. A complete run ends with `STATUS : SUCCESS`. A failed run ends with `STATUS : FAILED` and the name of the step, whose output is in `logs/<step>.log`. **If there is no `STATUS` line, the run is still in progress or was killed; treat it as incomplete.**
 
 Then look for a `[WARNING] Expected files not found` block at the end of `summary_metrics_report.txt`. It is expected for a test you skipped, and a problem otherwise.
 
@@ -192,40 +192,18 @@ Record a decision for each site (keep, mask or discard) and the reason for it.
 
 **What NOT to conclude:** agreement does not prove that both are right. The two callers read the same BAM and reference, so they can repeat the same alignment error.
 
-### Normalize before you count disagreements
+### Normalization and remaining differences
 
-The same indel can often be written at more than one position. Until notation is unified, one variant may be counted as two disagreements.
+The same indel can often be written at more than one position. Without a common notation, one variant could be counted as two disagreements. `global_summary.sh` therefore runs `bcftools norm -m -any -f <reference>` on both call sets before intersecting them. This splits multiallelic sites and left-aligns indels.
 
-The current pipeline does this on one side only:
+The three files above contain the normalized records. An indel may therefore appear there at a different position than in `SRR2584863_dv.haploid.vcf.gz`, which keeps DeepVariant's original notation.
 
-| Calls | Normalized before `bcftools isec`? | Filter |
-| --- | --- | --- |
-| `bcftools` | Yes, with `bcftools norm -m -both` in `call_bcftools_sra.sh` | `QUAL ≥ 20`, `DP ≥ 10` |
-| DeepVariant | **No** | `PASS`, `DP ≥ 10`, `GQ ≥ 20` |
+Before inspecting a difference in IGV, check whether the other caller found the variant and its **filter** removed it. The two filters are not equivalent:
 
-Treat the counts in the summary as provisional for indels and multiallelic sites. To compare like with like, normalize both call sets the same way and intersect them again. Run this from the repository root:
-
-```bash
-RUN_ID="full_A"   # change to your run
-REF="sra_test/input/ecoli_REL606.fasta"
-OUT="runs/${RUN_ID}/sra_test/output"
-CMP="runs/${RUN_ID}/normalized_comparison"
-mkdir -p "${CMP}"
-
-for caller in dv bcftools; do
-  bcftools norm -m -any -f "${REF}" -Oz \
-    -o "${CMP}/${caller}.norm.vcf.gz" \
-    "${OUT}/SRR2584863_${caller}.haploid.vcf.gz"
-  bcftools index -t -f "${CMP}/${caller}.norm.vcf.gz"
-done
-
-bcftools isec -c none -p "${CMP}/isec" \
-  "${CMP}/dv.norm.vcf.gz" "${CMP}/bcftools.norm.vcf.gz"
-```
-
-In `isec/`, `0000.vcf` holds DeepVariant-only calls, `0001.vcf` holds `bcftools`-only calls, and `0002.vcf` holds shared calls. The results go outside `report/`, so its manifest stays valid.
-
-Differences that remain are worth inspecting in IGV. First check whether the other caller found the variant and its **filter** removed it, because the two filters are not equivalent.
+| Calls | Filter |
+| --- | --- |
+| DeepVariant | `PASS`, `DP ≥ 10`, `GQ ≥ 20` |
+| `bcftools` | `QUAL ≥ 20`, `DP ≥ 10` |
 
 ## 8. Sharing and archiving a run
 

@@ -66,12 +66,9 @@ flowchart TD
 ```bash
 git clone https://github.com/MadeIH/Deepvariant-workflow-for-Escherichia-coli.git
 cd Deepvariant-workflow-for-Escherichia-coli
-chmod +x *.sh */scripts/*.sh
 conda env create -f environment.yml
 conda activate dv-ecoli-repro
 ```
-
-The `chmod` is required: `run_all.sh` executes each step script directly.
 
 ### 2. Run the synthetic test
 
@@ -134,6 +131,8 @@ Start with `runs/<RUN_ID>/report/summary_metrics_report.txt`. The **[Interpretat
 ├── sra_test/
 │   ├── scripts/               # Test 2 steps
 │   └── input/                 # REL606 reference; SRA reads are cached here
+├── tests/
+│   └── test_regressions.sh    # Fast script tests; no Docker image needed
 └── runs/<RUN_ID>/             # Created at run time, not part of the repository
     ├── run_metadata.txt
     ├── commands.log
@@ -164,19 +163,26 @@ MAX_THREADS=4 FILTER_MIN_DP=15 ./run_all.sh --run-id stricter_depth
 | `MUT_SEED`, `WGSIM_SEED` | `42`, `42` | Seeds for SNP injection and read simulation |
 | `FILTER_MIN_DP`, `FILTER_MIN_GQ` | `10`, `20` | Minimum depth and genotype quality for final DeepVariant calls |
 | `BCFTOOLS_MIN_QUAL` | `20` | Minimum `QUAL` for `bcftools` calls, which also use `FILTER_MIN_DP` |
-| `SRA_MARKDUP` | `no` | Leave at `no` with `run_all.sh`: `yes` renames the BAM and later steps do not find it |
+| `SRA_MARKDUP` | `no` | Set to `yes` to mark duplicates with `samtools markdup` |
+
+## Tests
+
+With the Conda environment active, run the regression tests after changing a script. They finish in seconds and use a stub in place of Docker:
+
+```bash
+./tests/test_regressions.sh
+```
 
 ## Scope and caveats
 
 - **No diploid control.** The pipeline does not run DeepVariant without `--haploid_contigs`, so the effect of that option is taken from its documentation, not measured here.
 - **The synthetic test checks mechanics, not real-world accuracy.** It contains SNPs only, and `wgsim` does not reproduce the systematic errors of a real sequencer.
 - **Agreement is not truth.** Test 2 has no truth set. DeepVariant and `bcftools` also read the same BAM, so they can share alignment errors.
-- **Normalization is one-sided.** `bcftools` calls are normalized with `bcftools norm`, but DeepVariant calls are not normalized before the two are intersected. Some indel and multiallelic differences may therefore be differences of notation. The guide includes a [symmetric comparison](docs/INTERPRETATION_GUIDE.md#normalize-before-you-count-disagreements) to run before drawing conclusions.
+- **The callers are filtered differently.** Both call sets are normalized with `bcftools norm` before they are compared, but their quality filters are not equivalent. The guide explains [how to read the remaining differences](docs/INTERPRETATION_GUIDE.md#normalization-and-remaining-differences).
 - **One sample, one close reference.** Results do not transfer automatically to other strains, coverages or more distant references.
 
 ## Roadmap
 
-- [ ] Normalize DeepVariant calls inside `global_summary.sh` before `bcftools isec`
 - [ ] Add a control run without `--haploid_contigs`
 - [ ] Add indels to the synthetic benchmark (`artificialmutation.py --with-indels` already generates them)
 - [ ] Compare against Snippy, FreeBayes and GATK
