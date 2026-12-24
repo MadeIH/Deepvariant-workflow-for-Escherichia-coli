@@ -1,12 +1,5 @@
 #!/usr/bin/env bash
-# ==============================================================================
-# Reproducibility Verification Helper: Compare two pipeline runs (or two VCFs)
-# ignoring VCF headers (which include dates, command lines, and absolute paths).
-#
-# Usage:
-#   ./compare_runs.sh <RUN_DIR_A> <RUN_DIR_B>
-#   ./compare_runs.sh --vcf <VCF_A> <VCF_B>
-# ==============================================================================
+
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
