@@ -95,7 +95,7 @@ The summary ends with a `[WARNING]` listing missing Test 2 files. That is expect
 
 ### 4. Run the full evaluation
 
-This adds Test 2, which downloads the reads from NCBI SRA on first use and takes considerably longer.
+This adds Test 2, which downloads the reads from NCBI SRA on first use. Allow about 1 GB of disk space for the cached reads and one run, plus about 0.5 GB for each further run.
 
 ```bash
 ./run_all.sh --run-id full_A
@@ -113,7 +113,7 @@ Comparing two run folders requires both tests in each. Folders created with `--s
 
 ## Reading the results
 
-Start with `runs/<RUN_ID>/report/summary_metrics_report.txt`. The **[Interpretation Guide](docs/INTERPRETATION_GUIDE.md)** explains every report file: what looks normal, what should worry you, what to do next, and what the output does *not* prove.
+Start with `runs/<RUN_ID>/report/summary_metrics_report.txt`. The **[Interpretation Guide](docs/INTERPRETATION_GUIDE.md)** explains how to read the report: what looks normal, what should worry you, what to do next, and what the output does *not* prove.
 
 ## Repository layout
 
