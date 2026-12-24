@@ -110,7 +110,7 @@ Comparing two run folders requires both tests in each. Folders created with `--s
 
 ## Reading the results
 
-Start with `runs/<RUN_ID>/report/summary_metrics_report.txt`. The **[Interpretation Guide](docs/INTERPRETATION_GUIDE.md)** explains how to read the report: what looks normal, what should worry you, what to do next, and what the output does *not* prove.
+Start with `runs/<RUN_ID>/report/summary_metrics_report.txt`. The **[Interpretation Guide](docs/GUIDE.md)** explains how to read the report: what looks normal, what should worry you, what to do next, and what the output does *not* prove.
 
 ## Repository layout
 
@@ -122,7 +122,7 @@ Start with `runs/<RUN_ID>/report/summary_metrics_report.txt`. The **[Interpretat
 ├── global_summary.sh          # Builds the consolidated report
 ├── compare_runs.sh            # Checks two runs for identical results
 ├── docs/
-│   └── INTERPRETATION_GUIDE.md
+│   └── GUIDE.md
 ├── synthetic_test/
 │   ├── scripts/               # Test 1 steps and the SNP injector
 │   ├── input/                 # K-12 reference: full and 100 kb
@@ -178,7 +178,7 @@ With the Conda environment active, run the regression tests after changing a scr
 - **No diploid control.** The pipeline does not run DeepVariant without `--haploid_contigs`, so the effect of that option is taken from its documentation, not measured here.
 - **The synthetic test checks mechanics, not real-world accuracy.** It contains SNPs only, and `wgsim` does not reproduce the systematic errors of a real sequencer.
 - **Agreement is not truth.** Test 2 has no truth set. DeepVariant and `bcftools` also read the same BAM, so they can share alignment errors.
-- **The callers are filtered differently.** Both call sets are normalized with `bcftools norm` before they are compared, but their quality filters are not equivalent. The guide explains [how to read the remaining differences](docs/INTERPRETATION_GUIDE.md#normalization-and-remaining-differences).
+- **The callers are filtered differently.** Both call sets are normalized with `bcftools norm` before they are compared, but their quality filters are not equivalent. The guide explains [how to read the remaining differences](docs/GUIDE.md#normalization-and-remaining-differences).
 - **One sample, one close reference.** Results do not transfer automatically to other strains, coverages or more distant references.
 
 ## Roadmap
