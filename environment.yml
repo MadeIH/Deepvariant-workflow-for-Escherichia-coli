@@ -1,0 +1,19 @@
+name: dv-ecoli-repro
+channels:
+  - conda-forge
+  - bioconda
+  - nodefaults
+dependencies:
+  - bwa=0.7.19
+  - samtools=1.22.1
+  - bcftools=1.22
+  - htslib=1.22.1
+  - wgsim=1.0
+  # Original run used fastp 0.22.0 in a separate environment (requires zlib <1.3).
+  # fastp 0.23.4 is pinned here for single-environment compatibility with samtools 1.22.1 (libzlib >=1.3.1).
+  - fastp=0.23.4
+  - sra-tools=3.4.1
+  - jq=1.8.2
+  - python=3.12.9
+  - curl
+  - pigz
