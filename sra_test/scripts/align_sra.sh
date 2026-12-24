@@ -62,11 +62,8 @@ done
 
 mkdir -p "${OUT_DIR}"
 
-if [[ "${MARKDUP}" == "yes" ]]; then
-  OUT_BAM="${OUT_DIR}/${ACCESSION}.sorted.dupmark.bam"
-else
-  OUT_BAM="${OUT_DIR}/${ACCESSION}.sorted.bam"
-fi
+# Same name with or without duplicate marking: later steps read this path.
+OUT_BAM="${OUT_DIR}/${ACCESSION}.sorted.bam"
 FLAGSTAT_TXT="${OUT_BAM%.bam}.flagstat.txt"
 
 [[ -f "${REF_FASTA}.fai" ]] || samtools faidx "${REF_FASTA}"
