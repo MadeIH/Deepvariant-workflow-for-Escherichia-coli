@@ -176,11 +176,10 @@ MAX_THREADS=4 FILTER_MIN_DP=15 ./run_all.sh --run-id stricter_depth
 
 ## Roadmap
 
-- [ ] Normalize DeepVariant calls inside `global_summary.sh` before `bcftools isec`
 - [ ] Add a control run without `--haploid_contigs`
 - [ ] Add indels to the synthetic benchmark (`artificialmutation.py --with-indels` already generates them)
 - [ ] Compare against Snippy, FreeBayes and GATK
-- [ ] Test strains at increasing genetic distance from the reference
+
 
 ## References
 
