@@ -186,7 +186,7 @@ With the Conda environment active, run the regression tests after changing a scr
 - [ ] Add a control run without `--haploid_contigs`
 - [ ] Add indels to the synthetic benchmark (`artificialmutation.py --with-indels` already generates them)
 - [ ] Compare against Snippy, FreeBayes and GATK
-- [ ] Test strains at increasing genetic distance from the reference
+
 
 ## References
 
