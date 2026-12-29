@@ -16,7 +16,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/../../config.sh"
 
 REF_FASTA="${SRA_CACHE_DIR}/${SRA_REF_NAME}"
-READS_DIR="${SRA_BASE_DIR}/output/fastp"
+READS_DIR="${SRA_BASE_DIR}/fastp"
 OUT_DIR="${SRA_BASE_DIR}/output"
 ACCESSION="${SRA_ID}"
 MARKDUP="${SRA_MARKDUP}"
@@ -27,7 +27,7 @@ Usage: $(basename "$0") [options]
 
 Options:
   --ref FASTA       Reference FASTA (default: ${SRA_CACHE_DIR}/${SRA_REF_NAME})
-  --reads-dir DIR   Directory with cleaned FASTQs (default: ${SRA_BASE_DIR}/output/fastp)
+  --reads-dir DIR   Directory with cleaned FASTQs (default: ${SRA_BASE_DIR}/fastp)
   --out-dir DIR     Output directory for sorted BAM, .bai, and flagstat (default: ${SRA_BASE_DIR}/output)
   --sra-id ID       SRA run accession (default: ${SRA_ID})
   --markdup yes|no  Enable duplicate marking via samtools markdup (default: ${SRA_MARKDUP})

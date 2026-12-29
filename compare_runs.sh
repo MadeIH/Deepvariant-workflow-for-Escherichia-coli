@@ -5,6 +5,8 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=config.sh
 source "${SCRIPT_DIR}/config.sh"
+# shellcheck source=lib/run_scope.sh
+source "${SCRIPT_DIR}/lib/run_scope.sh"
 
 require_tools bcftools diff jq mktemp
 
@@ -21,6 +23,8 @@ Usage:
 
 Compares VCF variant records without headers (bcftools view -H) and key
 alignment/QC/benchmark metrics between two runs. Exits 0 if identical, 1 otherwise.
+Runs made with --skip-synthetic or --skip-sra can be compared if both skipped the
+same test.
 EOF
 }
 
@@ -78,55 +82,34 @@ if [[ $# -ne 2 ]]; then
   exit 1
 fi
 
-RUN_A="$(abs_path "$1")"
-RUN_B="$(abs_path "$2")"
-FAILURES=0
+# Every comparison below reads RUN_A and RUN_B and counts into FAILURES.
+compare_run_vcf() {
+  compare_vcf_pair "$1" "${RUN_A}/$2" "${RUN_B}/$2" || FAILURES=$((FAILURES + 1))
+}
 
-echo "=================================================================="
-echo "COMPARING PIPELINE RUNS (VCF headers excluded)"
-echo "  Run A : ${RUN_A}"
-echo "  Run B : ${RUN_B}"
-echo "=================================================================="
+compare_run_text() {
+  compare_text_pair "$1" "${RUN_A}/$2" "${RUN_B}/$2" || FAILURES=$((FAILURES + 1))
+}
 
-echo ""
-echo "--- 1. Headerless VCF Variant Comparisons ---"
-compare_vcf_pair "Test 1 Truth VCF" \
-  "${RUN_A}/report/test1_synthetic/truth.vcf.gz" \
-  "${RUN_B}/report/test1_synthetic/truth.vcf.gz" || FAILURES=$((FAILURES + 1))
+compare_synthetic_test() {
+  local report="report/test1_synthetic"
+  compare_run_vcf "Test 1 Truth VCF" "${report}/truth.vcf.gz"
+  compare_run_vcf "Test 1 DeepVariant Haploid VCF" \
+    "synthetic_test/output/ecoli_haploid_final.vcf.gz"
+  compare_run_text "Test 1 Benchmark Metrics (TP/FP/FN/Precision/Recall/F1)" \
+    "${report}/benchmark_vs_truth/benchmark_metrics.tsv"
+  compare_run_text "Test 1 Alignment flagstat" \
+    "${report}/${SYN_RUN_NAME}.sorted.flagstat.txt"
+}
 
-compare_vcf_pair "Test 1 DeepVariant Haploid VCF" \
-  "${RUN_A}/synthetic_test/output/ecoli_haploid_final.vcf.gz" \
-  "${RUN_B}/synthetic_test/output/ecoli_haploid_final.vcf.gz" || FAILURES=$((FAILURES + 1))
-
-compare_vcf_pair "Test 2 DeepVariant Haploid VCF (${SRA_ID})" \
-  "${RUN_A}/sra_test/output/${SRA_ID}_dv.haploid.vcf.gz" \
-  "${RUN_B}/sra_test/output/${SRA_ID}_dv.haploid.vcf.gz" || FAILURES=$((FAILURES + 1))
-
-compare_vcf_pair "Test 2 bcftools Haploid VCF (${SRA_ID})" \
-  "${RUN_A}/sra_test/output/${SRA_ID}_bcftools.haploid.vcf.gz" \
-  "${RUN_B}/sra_test/output/${SRA_ID}_bcftools.haploid.vcf.gz" || FAILURES=$((FAILURES + 1))
-
-echo ""
-echo "--- 2. Metrics & Summary Comparisons ---"
-compare_text_pair "Test 1 Benchmark Metrics (TP/FP/FN/Precision/Recall/F1)" \
-  "${RUN_A}/report/test1_synthetic/benchmark_vs_truth/benchmark_metrics.tsv" \
-  "${RUN_B}/report/test1_synthetic/benchmark_vs_truth/benchmark_metrics.tsv" || FAILURES=$((FAILURES + 1))
-
-compare_text_pair "Test 1 Alignment flagstat" \
-  "${RUN_A}/report/test1_synthetic/${SYN_RUN_NAME}.sorted.flagstat.txt" \
-  "${RUN_B}/report/test1_synthetic/${SYN_RUN_NAME}.sorted.flagstat.txt" || FAILURES=$((FAILURES + 1))
-
-compare_text_pair "Test 2 Alignment flagstat" \
-  "${RUN_A}/report/test2_sra_real/${SRA_ID}.sorted.flagstat.txt" \
-  "${RUN_B}/report/test2_sra_real/${SRA_ID}.sorted.flagstat.txt" || FAILURES=$((FAILURES + 1))
-
-# Compare fastp numeric summaries (ignoring timestamps/command paths)
-FP_A="${RUN_A}/report/test2_sra_real/${SRA_ID}_fastp.json"
-FP_B="${RUN_B}/report/test2_sra_real/${SRA_ID}_fastp.json"
-if [[ -f "${FP_A}" && -f "${FP_B}" ]]; then
-  if diff -u \
-    <(jq '{before: .summary.before_filtering, after: .summary.after_filtering, filt: .filtering_result}' "${FP_A}") \
-    <(jq '{before: .summary.before_filtering, after: .summary.after_filtering, filt: .filtering_result}' "${FP_B}") \
+# fastp numeric summaries only: the reports also hold timestamps and paths.
+compare_fastp_metrics() {
+  local json="report/test2_sra_real/${SRA_ID}_fastp.json"
+  local filter='{before: .summary.before_filtering, after: .summary.after_filtering, filt: .filtering_result}'
+  if [[ ! -f "${RUN_A}/${json}" || ! -f "${RUN_B}/${json}" ]]; then
+    echo "[FAIL] Test 2 fastp JSON missing"
+    FAILURES=$((FAILURES + 1))
+  elif diff -u <(jq "${filter}" "${RUN_A}/${json}") <(jq "${filter}" "${RUN_B}/${json}") \
     >"${TMP_DIR}/fp.diff"; then
     echo "[PASS] Test 2 fastp QC metrics: IDENTICAL"
   else
@@ -134,17 +117,59 @@ if [[ -f "${FP_A}" && -f "${FP_B}" ]]; then
     head -n 30 "${TMP_DIR}/fp.diff"
     FAILURES=$((FAILURES + 1))
   fi
-else
-  echo "[FAIL] Test 2 fastp JSON missing"
-  FAILURES=$((FAILURES + 1))
+}
+
+compare_sra_test() {
+  local report="report/test2_sra_real" kind
+  compare_run_vcf "Test 2 DeepVariant Haploid VCF (${SRA_ID})" \
+    "sra_test/output/${SRA_ID}_dv.haploid.vcf.gz"
+  compare_run_vcf "Test 2 bcftools Haploid VCF (${SRA_ID})" \
+    "sra_test/output/${SRA_ID}_bcftools.haploid.vcf.gz"
+  compare_run_text "Test 2 Alignment flagstat" "${report}/${SRA_ID}.sorted.flagstat.txt"
+  compare_fastp_metrics
+  for kind in only_deepvariant only_bcftools shared; do
+    compare_run_vcf "Test 2 DV vs bcftools (${kind})" \
+      "${report}/comparison_dv_vs_bcftools/${kind}.vcf"
+  done
+}
+
+RUN_A="$(abs_path "$1")"
+RUN_B="$(abs_path "$2")"
+FAILURES=0
+
+SCOPE="$(read_run_scope "${RUN_A}")"
+SCOPE_B="$(read_run_scope "${RUN_B}")"
+if [[ "${SCOPE}" != "${SCOPE_B}" ]]; then
+  echo "ERROR: The runs included different tests (A: ${SCOPE}; B: ${SCOPE_B})." >&2
+  exit 1
+fi
+if [[ "${SCOPE}" == "synthetic=skipped, sra=skipped" ]]; then
+  echo "ERROR: Both runs skipped both tests: nothing to compare." >&2
+  exit 1
 fi
 
-# Compare DeepVariant vs bcftools concordance VCFs (headerless)
-for kind in only_deepvariant only_bcftools shared; do
-  compare_vcf_pair "Test 2 DV vs bcftools (${kind})" \
-    "${RUN_A}/report/test2_sra_real/comparison_dv_vs_bcftools/${kind}.vcf" \
-    "${RUN_B}/report/test2_sra_real/comparison_dv_vs_bcftools/${kind}.vcf" || FAILURES=$((FAILURES + 1))
-done
+echo "=================================================================="
+echo "COMPARING PIPELINE RUNS (VCF headers excluded)"
+echo "  Run A : ${RUN_A}"
+echo "  Run B : ${RUN_B}"
+echo "  Tests : ${SCOPE}"
+echo "=================================================================="
+
+echo ""
+echo "--- Test 1: synthetic ---"
+if [[ "${SCOPE}" == *"synthetic=skipped"* ]]; then
+  echo "[SKIP] Not part of these runs."
+else
+  compare_synthetic_test
+fi
+
+echo ""
+echo "--- Test 2: SRA ---"
+if [[ "${SCOPE}" == *"sra=skipped"* ]]; then
+  echo "[SKIP] Not part of these runs."
+else
+  compare_sra_test
+fi
 
 echo ""
 echo "=================================================================="

@@ -45,13 +45,13 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/dv-env
-          key: dv-env-${{ runner.os }}-${{ hashFiles('environment.yml') }}
+          key: dv-env-${{ runner.os }}-${{ hashFiles('conda-linux-64.lock') }}
 
       - name: Create the pipeline environment
         if: steps.env-cache.outputs.cache-hit != 'true'
         run: >
-          "$CONDA/bin/conda" env create --prefix "$RUNNER_TEMP/dv-env"
-          --file environment.yml
+          "$CONDA/bin/conda" create --yes --prefix "$RUNNER_TEMP/dv-env"
+          --file conda-linux-64.lock
 
       - name: Run regression tests
         run: |

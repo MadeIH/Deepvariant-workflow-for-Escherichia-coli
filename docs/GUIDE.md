@@ -237,7 +237,7 @@ Use this command to test reproducibility, and do not compare the two manifests: 
 
 If a comparison fails, look for the first cause in this order:
 
-1. missing files, for example from a skipped test;
+1. missing files, for example from a run that did not finish;
 2. different input hashes in `checksums_inputs.sha256`;
 3. different versions or parameters in `run_metadata.txt`.
 

@@ -13,7 +13,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/../../config.sh"
 
 IN_DIR="${SRA_CACHE_DIR}"
-OUT_DIR="${SRA_BASE_DIR}/output/fastp"
+OUT_DIR="${SRA_BASE_DIR}/fastp"
 ACCESSION="${SRA_ID}"
 
 usage() {
@@ -22,7 +22,7 @@ Usage: $(basename "$0") [options]
 
 Options:
   --in-dir DIR    Directory with raw ${SRA_ID}_{1,2}.fastq.gz (default: ${SRA_CACHE_DIR})
-  --out-dir DIR   Output directory for cleaned FASTQs & fastp reports (default: ${SRA_BASE_DIR}/output/fastp)
+  --out-dir DIR   Output directory for cleaned FASTQs & fastp reports (default: ${SRA_BASE_DIR}/fastp)
   --sra-id ID     SRA run accession (default: ${SRA_ID})
   -h, --help      Show this help message
 EOF

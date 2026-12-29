@@ -13,5 +13,4 @@ dependencies:
   - sra-tools=3.4.1
   - jq=1.8.2
   - python=3.12.9
-  - curl
-  - pigz
+  - curl=8.24.0
