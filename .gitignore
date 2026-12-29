@@ -1,3 +1,18 @@
+# Pipeline outputs
+runs/
+final_report/
+synthetic_test/induced/
+synthetic_test/wgsim/
+synthetic_test/output/
+sra_test/output/
+
+# Download cache: only the two reference genomes are versioned. The scripts
+# create the trimmed reference, the indexes and the reads.
+synthetic_test/input/*
+!synthetic_test/input/NC_000913.3.fasta
+sra_test/input/*
+!sra_test/input/ecoli_REL606.fasta
+
 # Lock and scratch files of the shared download cache
 .cache.lock
 .scratch.*/

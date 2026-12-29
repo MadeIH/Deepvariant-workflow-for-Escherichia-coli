@@ -132,12 +132,10 @@ Start with `runs/<RUN_ID>/report/summary_metrics_report.txt`. The **[Interpretat
 │   └── GUIDE.md
 ├── synthetic_test/
 │   ├── scripts/               # Test 1 steps and the SNP injector
-│   ├── input/                 # K-12 reference: full and 100 kb
-│   ├── induced/               # Example mutant genome and truth VCF
-│   └── wgsim/                 # Example simulated reads and BAM
+│   └── input/                 # K-12 genome; the 100 kb trim is created here
 ├── sra_test/
 │   ├── scripts/               # Test 2 steps
-│   └── input/                 # REL606 reference; SRA reads are cached here
+│   └── input/                 # REL606 genome; indexes and SRA reads are cached here
 ├── tests/
 │   ├── test_regressions.sh    # Fast script tests; no Docker image needed
 │   ├── cases/                 # Test functions, grouped by topic
@@ -151,6 +149,8 @@ Start with `runs/<RUN_ID>/report/summary_metrics_report.txt`. The **[Interpretat
     ├── sra_test/              # Test 2 working files
     └── report/                # Consolidated deliverables
 ```
+
+Only the two full reference genomes are versioned. Indexes, the trimmed reference, simulated reads, alignments and results are generated, so to run a single step by hand, run the steps before it first.
 
 Every step script can also run on its own; use `--help` to see its options.
 
