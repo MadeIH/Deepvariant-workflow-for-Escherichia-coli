@@ -19,7 +19,8 @@ usage() {
 Usage: $(basename "$0") [options]
 
 Options:
-  --run-id NAME      Name of the new run folder under ${RUNS_DIR}/ (default: UTC timestamp)
+  --run-id NAME      Name of the new run folder under ${RUNS_DIR}/ (default: UTC timestamp;
+                     letters, digits, '.', '_' and '-')
   --force-download   Force re-downloading references and SRA reads even if cached
   --skip-synthetic   Skip Test 1 (synthetic benchmark)
   --skip-sra         Skip Test 2 (real SRA benchmark)
@@ -29,7 +30,7 @@ EOF
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --run-id)         RUN_ID="$2"; shift 2 ;;
+    --run-id)         require_option_value "$@"; RUN_ID="$2"; shift 2 ;;
     --force-download) FORCE_DOWNLOAD="yes"; shift ;;
     --skip-synthetic) SKIP_SYNTHETIC="yes"; shift ;;
     --skip-sra)       SKIP_SRA="yes"; shift ;;
@@ -37,6 +38,8 @@ while [[ $# -gt 0 ]]; do
     *) echo "ERROR: Unknown option: $1" >&2; usage >&2; exit 1 ;;
   esac
 done
+
+require_run_id "${RUN_ID}"
 
 # --- 1. Pre-flight tool verification ------------------------------------------
 require_tools \

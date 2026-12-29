@@ -87,6 +87,8 @@ BCFTOOLS_MIN_QUAL="${BCFTOOLS_MIN_QUAL:-20}"
 # --- Shared helper functions --------------------------------------------------
 # shellcheck source=lib/cache.sh
 source "${CONFIG_DIR}/lib/cache.sh"
+# shellcheck source=lib/cli.sh
+source "${CONFIG_DIR}/lib/cli.sh"
 # shellcheck source=lib/deepvariant.sh
 source "${CONFIG_DIR}/lib/deepvariant.sh"
 # shellcheck source=lib/paths.sh

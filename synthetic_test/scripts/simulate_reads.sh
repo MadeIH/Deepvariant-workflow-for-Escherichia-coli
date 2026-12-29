@@ -30,9 +30,9 @@ EOF
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --ref)         REF_FASTA="$2"; shift 2 ;;
-    --induced-dir) INDUCED_DIR="$2"; shift 2 ;;
-    --wgsim-dir)   WGSIM_DIR="$2"; shift 2 ;;
+    --ref)         require_option_value "$@"; REF_FASTA="$2"; shift 2 ;;
+    --induced-dir) require_option_value "$@"; INDUCED_DIR="$2"; shift 2 ;;
+    --wgsim-dir)   require_option_value "$@"; WGSIM_DIR="$2"; shift 2 ;;
     -h|--help)     usage; exit 0 ;;
     *) echo "ERROR: Unknown option: $1" >&2; usage >&2; exit 1 ;;
   esac

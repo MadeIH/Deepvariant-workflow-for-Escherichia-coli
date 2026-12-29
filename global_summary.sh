@@ -30,12 +30,12 @@ EOF
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --run-dir)       RUN_DIR="$2"; shift 2 ;;
-    --syn-dir)       SYN_DIR="$2"; shift 2 ;;
-    --sra-input-dir) SRA_IN_DIR="$2"; shift 2 ;;
-    --sra-fastp-dir) SRA_FASTP_DIR="$2"; shift 2 ;;
-    --sra-out-dir)   SRA_OUT_DIR="$2"; shift 2 ;;
-    --report-dir)    REPORT_DIR="$2"; shift 2 ;;
+    --run-dir)       require_option_value "$@"; RUN_DIR="$2"; shift 2 ;;
+    --syn-dir)       require_option_value "$@"; SYN_DIR="$2"; shift 2 ;;
+    --sra-input-dir) require_option_value "$@"; SRA_IN_DIR="$2"; shift 2 ;;
+    --sra-fastp-dir) require_option_value "$@"; SRA_FASTP_DIR="$2"; shift 2 ;;
+    --sra-out-dir)   require_option_value "$@"; SRA_OUT_DIR="$2"; shift 2 ;;
+    --report-dir)    require_option_value "$@"; REPORT_DIR="$2"; shift 2 ;;
     -h|--help)       usage; exit 0 ;;
     *) echo "ERROR: Unknown option: $1" >&2; usage >&2; exit 1 ;;
   esac

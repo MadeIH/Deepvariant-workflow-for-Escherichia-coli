@@ -30,9 +30,9 @@ EOF
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --ref)     REF_FASTA="$2"; shift 2 ;;
-    --raw-vcf) RAW_VCF="$2"; shift 2 ;;
-    --out-dir) OUT_DIR="$2"; shift 2 ;;
+    --ref)     require_option_value "$@"; REF_FASTA="$2"; shift 2 ;;
+    --raw-vcf) require_option_value "$@"; RAW_VCF="$2"; shift 2 ;;
+    --out-dir) require_option_value "$@"; OUT_DIR="$2"; shift 2 ;;
     -h|--help) usage; exit 0 ;;
     *) echo "ERROR: Unknown option: $1" >&2; usage >&2; exit 1 ;;
   esac
