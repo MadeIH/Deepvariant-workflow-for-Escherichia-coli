@@ -16,6 +16,7 @@ test_generated_files_are_not_versioned() {
     sra_test/fastp/SRR2584863_1.clean.fastq.gz \
     sra_test/output/SRR2584863.sorted.bam \
     final_report/summary_metrics_report.txt \
+    synthetic_test/scripts/__pycache__/artificialmutation.pyc \
     runs/demo/run_metadata.txt
   do
     git -C "${REPO_DIR}" check-ignore -q --no-index "${path}" \
