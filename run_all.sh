@@ -10,6 +10,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/config.sh"
 # shellcheck source=lib/checksums.sh
 source "${SCRIPT_DIR}/lib/checksums.sh"
+# shellcheck source=lib/run_scope.sh
+source "${SCRIPT_DIR}/lib/run_scope.sh"
 # shellcheck source=lib/steps.sh
 source "${SCRIPT_DIR}/lib/steps.sh"
 
@@ -81,11 +83,6 @@ METADATA_FILE="${RUN_DIR}/run_metadata.txt"
 COMMANDS_LOG="${RUN_DIR}/commands.log"
 CHECKSUMS_FILE="${RUN_DIR}/checksums_inputs.sha256"
 
-# "skipped" if the --skip flag of a test was given.
-test_scope() {
-  if [[ "$1" == "yes" ]]; then echo "skipped"; else echo "run"; fi
-}
-
 # --- 3. Record run metadata, versions, Docker digest, and parameters ----------
 {
   echo "=================================================================="
@@ -116,7 +113,7 @@ test_scope() {
   echo "deepvariant_ref : ${DEEPVARIANT_IMAGE}"
   echo ""
   echo "--- Pinned Parameters & Seeds ---"
-  echo "TESTS           : synthetic=$(test_scope "${SKIP_SYNTHETIC}"), sra=$(test_scope "${SKIP_SRA}")"
+  format_run_scope "${SKIP_SYNTHETIC}" "${SKIP_SRA}"
   echo "THREADS         : ${THREADS} (MAX_THREADS=${MAX_THREADS})"
   echo "DV_SHARDS       : ${DV_SHARDS}"
   echo "FASTP_THREADS   : ${FASTP_THREADS}"

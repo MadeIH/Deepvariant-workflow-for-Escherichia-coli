@@ -93,9 +93,7 @@ The summary ends with a `[WARNING]` listing missing Test 2 files. That is expect
 
 ```bash
 ./run_all.sh --run-id demo_B --skip-sra
-./compare_runs.sh --vcf \
-  runs/demo_A/synthetic_test/output/ecoli_haploid_final.vcf.gz \
-  runs/demo_B/synthetic_test/output/ecoli_haploid_final.vcf.gz
+./compare_runs.sh runs/demo_A runs/demo_B
 ```
 
 ### 4. Run the full evaluation
@@ -108,7 +106,7 @@ This adds Test 2, which downloads the reads from NCBI SRA on first use. Allow ab
 ./compare_runs.sh runs/full_A runs/full_B
 ```
 
-Comparing two run folders requires both tests in each. Folders created with `--skip-sra` or `--skip-synthetic` are reported as failures because files are missing.
+Two run folders can be compared when they include the same tests. `compare_runs.sh` stops with an error if one skipped a test that the other ran.
 
 | `run_all.sh` option | Effect |
 | --- | --- |
@@ -136,6 +134,7 @@ Start with `runs/<RUN_ID>/report/summary_metrics_report.txt`. The **[Interpretat
 │   ├── cli.sh                 # Command line validation
 │   ├── deepvariant.sh         # DeepVariant image, input mounts and container
 │   ├── paths.sh               # Path resolution
+│   ├── run_scope.sh           # Which tests a run included
 │   └── steps.sh               # Step execution, failures and signals
 ├── .github/workflows/ci.yml   # ShellCheck and regression tests
 ├── docs/

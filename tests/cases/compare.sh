@@ -74,3 +74,60 @@ test_compare_cleans_up_after_a_difference() {
   grep -q '^+2 + 0 mapped' <<<"${output}" || fail "diff lines not shown" || return 1
   [[ -z "$(ls -A "${WORK_DIR}/tmp")" ]] || fail "temporary files left behind"
 }
+
+# Reduce a fake run to what run_all.sh leaves when a test is skipped.
+# <skipped> is "synthetic", "sra" or "both".
+skip_in_fake_run() {
+  local run_dir="$1" skipped="$2" synthetic="run" sra="run"
+  if [[ "${skipped}" == "synthetic" || "${skipped}" == "both" ]]; then
+    rm -rf "${run_dir}/synthetic_test" "${run_dir}/report/test1_synthetic"
+    synthetic="skipped"
+  fi
+  if [[ "${skipped}" == "sra" || "${skipped}" == "both" ]]; then
+    rm -rf "${run_dir}/sra_test" "${run_dir}/report/test2_sra_real"
+    sra="skipped"
+  fi
+  echo "TESTS           : synthetic=${synthetic}, sra=${sra}" > "${run_dir}/run_metadata.txt"
+}
+
+# Compare two fake runs that skipped <skipped_a> and <skipped_b> ("none" for a
+# full run). Sets COMPARE_OUTPUT and COMPARE_RC.
+compare_fake_runs() {
+  local skipped_a="$1" skipped_b="$2"
+  rm -rf "${WORK_DIR:?}/a" "${WORK_DIR}/b"
+  create_fake_run "${WORK_DIR}/a"
+  create_fake_run "${WORK_DIR}/b"
+  [[ "${skipped_a}" == "none" ]] || skip_in_fake_run "${WORK_DIR}/a" "${skipped_a}"
+  [[ "${skipped_b}" == "none" ]] || skip_in_fake_run "${WORK_DIR}/b" "${skipped_b}"
+  COMPARE_RC=0
+  COMPARE_OUTPUT="$("${REPO_DIR}/compare_runs.sh" "${WORK_DIR}/a" "${WORK_DIR}/b" 2>&1)" \
+    || COMPARE_RC=$?
+}
+
+test_compare_accepts_partial_runs() {
+  local skipped expected
+  for skipped in sra synthetic; do
+    expected=4
+    [[ "${skipped}" == "sra" ]] || expected=7
+    compare_fake_runs "${skipped}" "${skipped}"
+    [[ "${COMPARE_RC}" -eq 0 ]] \
+      || fail "without ${skipped}: exit code ${COMPARE_RC}" || return 1
+    [[ "$(grep -c '^\[PASS\]' <<<"${COMPARE_OUTPUT}")" -eq "${expected}" ]] \
+      || fail "without ${skipped}: expected ${expected} comparisons" || return 1
+    grep -q '^\[SKIP\]' <<<"${COMPARE_OUTPUT}" \
+      || fail "without ${skipped}: the skipped test is not reported" || return 1
+  done
+}
+
+test_compare_rejects_runs_with_different_tests() {
+  compare_fake_runs none sra
+  [[ "${COMPARE_RC}" -eq 1 ]] || fail "exit code ${COMPARE_RC}" || return 1
+  grep -q 'different tests' <<<"${COMPARE_OUTPUT}" || fail "no explanation"
+}
+
+# A check that compares nothing must not report success.
+test_compare_fails_when_nothing_ran() {
+  compare_fake_runs both both
+  [[ "${COMPARE_RC}" -eq 1 ]] || fail "exit code ${COMPARE_RC}" || return 1
+  grep -q 'nothing to compare' <<<"${COMPARE_OUTPUT}" || fail "no explanation"
+}
