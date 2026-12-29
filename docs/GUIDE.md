@@ -71,7 +71,9 @@ Confirm that the run is complete and the data are sound. A problem here invalida
 
 ### Did the run finish?
 
-Open `runs/<RUN_ID>/run_metadata.txt`. A complete run ends with `STATUS : SUCCESS`. A failed run ends with `STATUS : FAILED` and the name of the step, whose output is in `logs/<step>.log`. **If there is no `STATUS` line, the run is still in progress or was killed; treat it as incomplete.**
+Open `runs/<RUN_ID>/run_metadata.txt`. A complete run ends with `STATUS : SUCCESS`. A failed run ends with `STATUS : FAILED`, and a run stopped by Ctrl-C, `kill` or a closed terminal ends with `STATUS : INTERRUPTED`. Both name the step, whose output is in `logs/<step>.log`. **If there is no `STATUS` line, the run is still in progress or was killed with no chance to record it (`kill -9`, power loss); treat it as incomplete.**
+
+The `TESTS` line shows which tests the run included.
 
 Then look for a `[WARNING] Expected files not found` block at the end of `summary_metrics_report.txt`. It is expected for a test you skipped, and a problem otherwise.
 
@@ -216,7 +218,14 @@ sha256sum -c MANIFEST.sha256
 
 Every line should end in `OK`. This shows that files have not changed since the report was created. It says nothing about whether the results are correct.
 
-`checksums_inputs.sha256` (copied into the report as `INPUT_CHECKSUMS.sha256`) uses descriptive labels instead of paths. Compare its hashes by eye or with `diff`; `sha256sum -c` cannot read it.
+### Verify the inputs
+
+```bash
+cd runs/<RUN_ID>
+sha256sum -c checksums_inputs.sha256
+```
+
+Paths in this file are relative to the run folder, so run the command from there, also for the copy in `report/INPUT_CHECKSUMS.sha256`. Reference genomes and raw reads live in the shared cache outside the run folder: if the cache was refreshed or the run folder was moved, those lines fail.
 
 ### Compare two runs
 
