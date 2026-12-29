@@ -8,6 +8,8 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=config.sh
 source "${SCRIPT_DIR}/config.sh"
+# shellcheck source=lib/checksums.sh
+source "${SCRIPT_DIR}/lib/checksums.sh"
 # shellcheck source=lib/steps.sh
 source "${SCRIPT_DIR}/lib/steps.sh"
 
@@ -120,6 +122,8 @@ CHECKSUMS_FILE="${RUN_DIR}/checksums_inputs.sha256"
 } > "${METADATA_FILE}"
 
 : > "${COMMANDS_LOG}"
+echo "# Verify from the run folder: sha256sum -c $(basename "${CHECKSUMS_FILE}")" \
+  > "${CHECKSUMS_FILE}"
 
 install_run_traps
 
@@ -133,43 +137,26 @@ record_deepvariant_image() {
     "${image_id}" | tee -a "${METADATA_FILE}"
 }
 
-record_input_checksums() {
-  local out_file="$1"
-  : > "${out_file}"
-  local entries=()
-  if [[ "${SKIP_SYNTHETIC}" != "yes" ]]; then
-    entries+=(
-      "syn_full_ref:${SYN_CACHE_DIR}/${SYN_REF_ACCESSION}.fasta"
-      "syn_trimmed_ref:${RUN_DIR}/synthetic_test/input/${SYN_REF_NAME}"
-      "syn_mutant_fasta:${RUN_DIR}/synthetic_test/induced/ecoli_mutant.fasta"
-      "syn_reads_r1:${RUN_DIR}/synthetic_test/wgsim/reads_R1.fastq.gz"
-      "syn_reads_r2:${RUN_DIR}/synthetic_test/wgsim/reads_R2.fastq.gz"
-    )
-  fi
-  if [[ "${SKIP_SRA}" != "yes" ]]; then
-    entries+=(
-      "sra_ref:${SRA_REF_PATH}"
-      "sra_raw_r1:${SRA_CACHE_DIR}/${SRA_ID}_1.fastq.gz"
-      "sra_raw_r2:${SRA_CACHE_DIR}/${SRA_ID}_2.fastq.gz"
-      "sra_clean_r1:${RUN_DIR}/sra_test/fastp/${SRA_ID}_1.clean.fastq.gz"
-      "sra_clean_r2:${RUN_DIR}/sra_test/fastp/${SRA_ID}_2.clean.fastq.gz"
-    )
-  fi
+# Each test records its inputs as soon as they exist, so that a later failure
+# does not lose them.
+record_synthetic_checksums() {
+  append_checksums "${CHECKSUMS_FILE}" "${RUN_DIR}" \
+    "syn_full_ref:${SYN_CACHE_DIR}/${SYN_REF_ACCESSION}.fasta" \
+    "syn_trimmed_ref:${RUN_DIR}/synthetic_test/input/${SYN_REF_NAME}" \
+    "syn_mutant_fasta:${RUN_DIR}/synthetic_test/induced/ecoli_mutant.fasta" \
+    "syn_reads_r1:${RUN_DIR}/synthetic_test/wgsim/reads_R1.fastq.gz" \
+    "syn_reads_r2:${RUN_DIR}/synthetic_test/wgsim/reads_R2.fastq.gz"
+  cat "${CHECKSUMS_FILE}"
+}
 
-  local entry label path hash
-  for entry in "${entries[@]}"; do
-    label="${entry%%:*}"
-    path="${entry#*:}"
-    if [[ ! -f "${path}" ]]; then
-      echo "ERROR: Expected input file missing for checksum: ${path}" >&2
-      return 1
-    fi
-    hash="$(sha256sum "${path}" | awk '{print $1}')"
-    printf '%s  %s  (%s)\n' "${hash}" "${label}" "$(basename "${path}")" >> "${out_file}"
-  done
-
-  echo "Input SHA256 checksums recorded in: ${out_file}"
-  cat "${out_file}"
+record_sra_checksums() {
+  append_checksums "${CHECKSUMS_FILE}" "${RUN_DIR}" \
+    "sra_ref:${SRA_REF_PATH}" \
+    "sra_raw_r1:${SRA_CACHE_DIR}/${SRA_ID}_1.fastq.gz" \
+    "sra_raw_r2:${SRA_CACHE_DIR}/${SRA_ID}_2.fastq.gz" \
+    "sra_clean_r1:${RUN_DIR}/sra_test/fastp/${SRA_ID}_1.clean.fastq.gz" \
+    "sra_clean_r2:${RUN_DIR}/sra_test/fastp/${SRA_ID}_2.clean.fastq.gz"
+  cat "${CHECKSUMS_FILE}"
 }
 
 FORCE_FLAG=()
@@ -200,6 +187,8 @@ if [[ "${SKIP_SYNTHETIC}" != "yes" ]]; then
     --ref "${SYN_REF_PATH}" \
     --induced-dir "${SYN_RUN_DIR}/induced" \
     --wgsim-dir "${SYN_RUN_DIR}/wgsim"
+
+  run_step "02b_record_input_checksums" record_synthetic_checksums
 
   run_step "03_syn_align" \
     "${PROJECT_DIR}/synthetic_test/scripts/align_synthetic.sh" \
@@ -242,13 +231,9 @@ if [[ "${SKIP_SRA}" != "yes" ]]; then
     --in-dir "${SRA_CACHE_DIR}" \
     --out-dir "${SRA_RUN_FASTP}" \
     --sra-id "${SRA_ID}"
-fi
 
-# --- 6. Record input checksums before downstream SRA variant calling ----------
-run_step "08_record_input_checksums" \
-  record_input_checksums "${CHECKSUMS_FILE}"
+  run_step "08_record_input_checksums" record_sra_checksums
 
-if [[ "${SKIP_SRA}" != "yes" ]]; then
   run_step "09_sra_align" \
     "${PROJECT_DIR}/sra_test/scripts/align_sra.sh" \
     --ref "${SRA_REF_PATH}" \
@@ -290,7 +275,7 @@ if [[ "${SKIP_SRA}" != "yes" ]]; then
     --sra-id "${SRA_ID}"
 fi
 
-# --- 7. Consolidated report & manifest ----------------------------------------
+# --- 6. Consolidated report & manifest ----------------------------------------
 run_step "15_global_summary" \
   "${PROJECT_DIR}/global_summary.sh" \
   --run-dir "${RUN_DIR}" \

@@ -136,3 +136,35 @@ EOF
   grep -q '^deepvariant_id  : sha256:resolved-id ' "${WORK_DIR}/runs/t/run_metadata.txt" \
     || fail "$(grep '^deepvariant_id' "${WORK_DIR}/runs/t/run_metadata.txt")"
 }
+
+# The checksum file must be usable with `sha256sum -c` from the run folder.
+assert_checksums_verify() {
+  local run="${WORK_DIR}/runs/t" label
+  (cd "${run}" && sha256sum --check --quiet checksums_inputs.sha256) >/dev/null 2>&1 \
+    || fail "sha256sum -c fails: $(head -n 2 "${run}/checksums_inputs.sha256")" || return 1
+  for label in "$@"; do
+    grep -qx "# ${label}" "${run}/checksums_inputs.sha256" \
+      || fail "no checksum for ${label}" || return 1
+  done
+}
+
+# Test 1 inputs are recorded as soon as they exist: the run below fails later,
+# at the filter step, because the Docker stub produces no VCF.
+test_synthetic_checksums_survive_a_later_failure() {
+  create_command_stubs
+  mkdir -p "${WORK_DIR}/syn_cache" "${WORK_DIR}/fixture"
+  python3 "${REPO_DIR}/tests/fixtures/generate_fixtures.py" "${WORK_DIR}/fixture"
+  cp "${WORK_DIR}/fixture/reference.fasta" "${WORK_DIR}/syn_cache/${SYN_REF_ACCESSION}.fasta"
+  set_run_all_command --skip-sra
+  SYN_REF_LENGTH=1000 WGSIM_PAIRS=50 "${RUN_ALL[@]}" >"${WORK_DIR}/output" 2>&1 \
+    && { fail "the run was expected to fail"; return 1; }
+  assert_checksums_verify syn_full_ref syn_trimmed_ref syn_mutant_fasta syn_reads_r1 syn_reads_r2
+}
+
+test_sra_checksums_verify() {
+  create_command_stubs
+  create_sra_stubs
+  set_run_all_command --skip-synthetic
+  "${RUN_ALL[@]}" >"${WORK_DIR}/output" 2>&1 || true
+  assert_checksums_verify sra_ref sra_raw_r1 sra_raw_r2 sra_clean_r1 sra_clean_r2
+}
