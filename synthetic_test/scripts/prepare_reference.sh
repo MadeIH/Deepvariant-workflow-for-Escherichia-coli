@@ -43,7 +43,7 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-require_tools python3 samtools bwa curl flock
+require_tools python3 samtools bwa curl flock sha256sum
 
 mkdir -p "${CACHE_DIR}" "${OUT_DIR}"
 
@@ -56,6 +56,7 @@ prepare_full_reference() {
     echo "Reusing cached full reference: ${FULL_FASTA}"
     return 0
   fi
+  require_writable_cache "${FULL_FASTA}"
   echo "Downloading ${SYN_REF_ACCESSION} from NCBI E-utilities -> ${FULL_FASTA}"
   local staged="${CACHE_SCRATCH}/${SYN_REF_ACCESSION}.fasta"
   fetch_ncbi_fasta "${SYN_REF_ACCESSION}" "${staged}"
@@ -66,6 +67,7 @@ with_cache_lock "${CACHE_DIR}" prepare_full_reference
 
 # --- Trimmed reference and indexes --------------------------------------------
 build_trimmed_reference() {
+  require_writable_cache "${OUT_REF}"
   local staged="${CACHE_SCRATCH}/${SYN_REF_NAME}" actual_len
 
   echo "Trimming first ${TRIM_LEN} bp of ${FULL_FASTA} -> ${OUT_REF}"

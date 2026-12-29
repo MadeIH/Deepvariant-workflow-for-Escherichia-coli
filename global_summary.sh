@@ -249,7 +249,7 @@ fi
 
   # ---------------------------- Test 1 ---------------------------------------
   echo ""
-  echo "[TEST 1: CONTROLLED SYNTHETIC - ${SYN_REF_ACCESSION} (100 kb), wgsim reads]"
+  echo "[TEST 1: CONTROLLED SYNTHETIC - ${SYN_REF_ACCESSION} (first ${SYN_REF_LENGTH} bp), wgsim reads]"
   echo "Seeds           : mutations=--seed ${MUT_SEED}, wgsim=-S ${WGSIM_SEED}, bwa=-K ${BWA_BATCH_BASES}"
   if [[ -f "${SYN_COV_OUT}" ]]; then
     echo "BAM coverage (samtools coverage):"
@@ -276,7 +276,7 @@ fi
 
   # ---------------------------- Test 2 ---------------------------------------
   echo ""
-  echo "[TEST 2: REAL SRA DATA - ${SRA_ID} vs ${SRA_REF_ACCESSION} REL606 (4.63 Mb)]"
+  echo "[TEST 2: REAL SRA DATA - ${SRA_ID} vs ${SRA_REF_ACCESSION}]"
   if [[ -f "${SRA_FASTP_JSON}" ]]; then
     echo "Quality control (fastp):"
     jq -r '"  Reads before / after   : \(.summary.before_filtering.total_reads) / \(.summary.after_filtering.total_reads) (\((.summary.after_filtering.total_reads / .summary.before_filtering.total_reads * 10000 | round) / 100)% retained)",

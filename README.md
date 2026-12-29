@@ -54,7 +54,7 @@ flowchart TD
 - **Controlled sources of variation.** Mutation and read simulation use seed `42`, `fastp` runs on one thread to keep read order stable, `bwa mem` uses a fixed batch size (`-K 100000000`), and FASTQ files are compressed without timestamps (`gzip -n`).
 - **Contained execution.** DeepVariant runs as the calling user (`--user "$(id -u):$(id -g)"`) instead of root. Reference and BAM mounts are read-only (`:ro`), and `MPLCONFIGDIR=/tmp` keeps Matplotlib from needing a writable home directory.
 - **Isolated runs.** Each execution gets its own `runs/<RUN_ID>/` folder, created atomically, with a private copy of the reference genome. The pipeline refuses to reuse an existing folder. A run ID, like an SRA ID (`--sra-id` or `SRA_ID`), may contain letters, digits, `.`, `_` and `-`, and must start with a letter or digit.
-- **Safe shared cache.** Downloads and indexing are serialized with `flock`, and files are renamed into place only when complete, so parallel runs can share one cache.
+- **Safe shared cache.** Downloads and indexing are serialized with `flock`, and files are renamed into place only when complete, so parallel runs can share one cache. Indexes are rebuilt when they do not match their FASTA, and a complete cache may be read-only.
 - **Audit trail.** Every run stores its tool versions and parameters (`run_metadata.txt`), the commands of each step (`commands.log`), input hashes (`checksums_inputs.sha256`) and report hashes (`report/MANIFEST.sha256`). Failed and interrupted runs are recorded as such, and both hash files can be checked with `sha256sum -c`.
 - **A testable reproducibility claim.** `compare_runs.sh` diffs variant records and key metrics between two runs, and exits non-zero if anything differs.
 
@@ -180,6 +180,7 @@ MAX_THREADS=4 FILTER_MIN_DP=15 ./run_all.sh --run-id stricter_depth
 | `MAX_THREADS` | `8` | Upper limit on CPU threads and DeepVariant shards |
 | `FASTP_THREADS` | `1` | Keep at `1` for a stable read order |
 | `BWA_BATCH_BASES` | `100000000` | Fixed `bwa mem -K` batch size |
+| `SRA_ID`, `SRA_REF_ACCESSION` | `SRR2584863`, `CP000819.1` | Reads and reference genome of Test 2; each is downloaded once and cached under its own name |
 | `MUT_SEED`, `WGSIM_SEED` | `42`, `42` | Seeds for SNP injection and read simulation |
 | `FILTER_MIN_DP`, `FILTER_MIN_GQ` | `10`, `20` | Minimum depth and genotype quality for final DeepVariant calls |
 | `BCFTOOLS_MIN_QUAL` | `20` | Minimum `QUAL` for `bcftools` calls, which also use `FILTER_MIN_DP` |

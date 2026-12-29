@@ -12,7 +12,7 @@ sra_test/output/
 synthetic_test/input/*
 !synthetic_test/input/NC_000913.3.fasta
 sra_test/input/*
-!sra_test/input/ecoli_REL606.fasta
+!sra_test/input/CP000819.1.fasta
 
 # Written when the unit tests import a script
 __pycache__/
