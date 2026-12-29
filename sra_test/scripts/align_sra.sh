@@ -98,6 +98,7 @@ fi
 
 samtools index -@ "${SAM_SORT_THREADS}" "${OUT_BAM}"
 samtools flagstat -@ "${SAM_SORT_THREADS}" "${OUT_BAM}" > "${FLAGSTAT_TXT}"
+require_mapped_reads "${OUT_BAM}"
 
 echo "BAM generated and indexed: ${OUT_BAM}"
 echo "Alignment flagstat       : ${FLAGSTAT_TXT}"

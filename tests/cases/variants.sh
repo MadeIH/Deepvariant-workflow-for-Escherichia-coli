@@ -94,3 +94,29 @@ test_multiallelic_calls_are_scored_correctly() {
       -eq "${name#*:}" ]] || fail "expected ${name}" || return 1
   done
 }
+
+# Reads of something else, or none left after fastp, must not end in a
+# successful run with no variants.
+test_alignment_without_mapped_reads_fails() {
+  local fixture="${WORK_DIR}/fixture" reads mate
+  mkdir -p "${fixture}"
+  python3 "${REPO_DIR}/tests/fixtures/generate_fixtures.py" "${fixture}"
+  for reads in empty foreign; do
+    mkdir -p "${WORK_DIR}/${reads}"
+    for mate in 1 2; do
+      if [[ "${reads}" == "foreign" ]]; then
+        printf '@r\n%s\n+\n%s\n' "$(printf 'AC%.0s' {1..50})" "$(printf 'I%.0s' {1..100})"
+      fi | gzip -c > "${WORK_DIR}/${reads}/reads_R${mate}.fastq.gz"
+      cp "${WORK_DIR}/${reads}/reads_R${mate}.fastq.gz" \
+        "${WORK_DIR}/${reads}/sample_${mate}.clean.fastq.gz"
+    done
+    ! "${REPO_DIR}/sra_test/scripts/align_sra.sh" --ref "${fixture}/reference.fasta" \
+      --sra-id sample --reads-dir "${WORK_DIR}/${reads}" --out-dir "${WORK_DIR}/out" \
+      >"${WORK_DIR}/log" 2>&1 || fail "align_sra.sh accepted ${reads} reads" || return 1
+    grep -q 'No reads' "${WORK_DIR}/log" || fail "no explanation" || return 1
+    ! "${REPO_DIR}/synthetic_test/scripts/align_synthetic.sh" \
+      --ref "${fixture}/reference.fasta" --reads-dir "${WORK_DIR}/${reads}" \
+      >"${WORK_DIR}/log" 2>&1 || fail "align_synthetic.sh accepted ${reads} reads" || return 1
+    grep -q 'No reads' "${WORK_DIR}/log" || fail "no explanation" || return 1
+  done
+}

@@ -71,7 +71,7 @@ Confirm that the run is complete and the data are sound. A problem here invalida
 
 ### Did the run finish?
 
-Open `runs/<RUN_ID>/run_metadata.txt`. A complete run ends with `STATUS : SUCCESS`. A failed run ends with `STATUS : FAILED`, and a run stopped by Ctrl-C, `kill` or a closed terminal ends with `STATUS : INTERRUPTED`. Both name the step, whose output is in `logs/<step>.log`. **If there is no `STATUS` line, the run is still in progress or was killed with no chance to record it (`kill -9`, power loss); treat it as incomplete.**
+Open `runs/<RUN_ID>/run_metadata.txt`. A complete run ends with `STATUS : SUCCESS`. A failed run ends with `STATUS : FAILED`, and a run stopped by Ctrl-C, `kill` or a closed terminal ends with `STATUS : INTERRUPTED`. A run also fails if no read maps to the reference. Both states name the step, whose output is in `logs/<step>.log`. **If there is no `STATUS` line, the run is still in progress or was killed with no chance to record it (`kill -9`, power loss); treat it as incomplete.**
 
 The `TESTS` line shows which tests the run included, and `Run Parameters` lists every setting it used. `global_summary.sh --run-dir` reads them back, so a report can be rebuilt without repeating them.
 

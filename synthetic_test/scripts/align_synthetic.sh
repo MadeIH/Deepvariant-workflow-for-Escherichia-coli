@@ -75,6 +75,7 @@ bwa mem \
 
 samtools index "${OUT_BAM}"
 samtools flagstat "${OUT_BAM}" > "${FLAGSTAT_TXT}"
+require_mapped_reads "${OUT_BAM}"
 
 echo "Sorted BAM and index generated: ${OUT_BAM}"
 cat "${FLAGSTAT_TXT}"

@@ -88,6 +88,8 @@ FILTER_MIN_GQ="${FILTER_MIN_GQ:-20}"
 BCFTOOLS_MIN_QUAL="${BCFTOOLS_MIN_QUAL:-20}"
 
 # --- Shared helper functions --------------------------------------------------
+# shellcheck source=lib/alignments.sh
+source "${PROJECT_DIR}/lib/alignments.sh"
 # shellcheck source=lib/cache.sh
 source "${PROJECT_DIR}/lib/cache.sh"
 # shellcheck source=lib/cli.sh

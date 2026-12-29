@@ -129,6 +129,7 @@ Start with `runs/<RUN_ID>/report/summary_metrics_report.txt`. The **[Interpretat
 ├── global_summary.sh          # Builds the consolidated report
 ├── compare_runs.sh            # Checks two runs for identical results
 ├── lib/
+│   ├── alignments.sh          # Checks on alignments
 │   ├── cache.sh               # Locking and atomic installation of cached files
 │   ├── checksums.sh           # Input hashes of a run
 │   ├── cli.sh                 # Command line validation
