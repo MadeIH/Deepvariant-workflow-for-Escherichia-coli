@@ -67,9 +67,20 @@ test_later_scripts_use_the_settings_of_the_run() {
     || fail "compare: $(grep -m1 -E 'FAIL|ERROR' "${WORK_DIR}/log")" || return 1
 
   before="$(grep -v '^Generated' "${report}")"
-  "${REPO_DIR}/global_summary.sh" --run-dir "${run}" \
-    --sra-input-dir "${WORK_DIR}/sra_cache" >"${WORK_DIR}/log" 2>&1 \
+  "${REPO_DIR}/global_summary.sh" --run-dir "${run}" >"${WORK_DIR}/log" 2>&1 \
     || fail "global_summary: $(tail -n 1 "${WORK_DIR}/log")" || return 1
   diff <(echo "${before}") <(grep -v '^Generated' "${report}") >"${WORK_DIR}/log" \
     || fail "the rebuilt report differs: $(sed -n 2p "${WORK_DIR}/log")"
+}
+
+# SYN_RUN_NAME is a setting, and PROJECT_DIR a common variable that other tools
+# export: neither may break a run.
+test_pipeline_accepts_other_environments() {
+  local bam="${WORK_DIR}/runs/one/synthetic_test/wgsim/my_test.sorted.bam"
+  create_deepvariant_stub
+  create_pipeline_inputs sample
+  run_pipeline one SRA_ID=sample SYN_RUN_NAME=my_test PROJECT_DIR="${WORK_DIR}/elsewhere" \
+    || return 1
+  [[ -s "${bam}" ]] || fail "the BAM does not use SYN_RUN_NAME" || return 1
+  [[ ! -e "${WORK_DIR}/elsewhere" ]] || fail "wrote to the folder in PROJECT_DIR"
 }

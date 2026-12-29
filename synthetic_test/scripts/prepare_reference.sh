@@ -5,8 +5,8 @@
 # SAMtools (.fai) and BWA.
 #
 # Usage:
-#   ./prepare_reference.sh [--full-fasta PATH] [--cache-dir DIR] \
-#                          [--out-dir DIR] [--length BP] [--force-download]
+#   ./prepare_reference.sh [--cache-dir DIR] [--out-dir DIR] [--length BP] \
+#                          [--force-download]
 # ==============================================================================
 set -euo pipefail
 
@@ -14,7 +14,6 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=../../config.sh
 source "${SCRIPT_DIR}/../../config.sh"
 
-FULL_FASTA=""
 CACHE_DIR="${SYN_CACHE_DIR}"
 OUT_DIR="${SYN_BASE_DIR}/input"
 TRIM_LEN="${SYN_REF_LENGTH}"
@@ -25,7 +24,6 @@ usage() {
 Usage: $(basename "$0") [options]
 
 Options:
-  --full-fasta PATH   Use an existing full-genome FASTA instead of downloading
   --cache-dir DIR     Directory to cache the full downloaded FASTA (default: ${SYN_CACHE_DIR})
   --out-dir DIR       Output directory for the trimmed FASTA & indexes (default: ${SYN_BASE_DIR}/input)
   --length BP         Number of leading bases to retain (default: ${SYN_REF_LENGTH})
@@ -36,7 +34,6 @@ EOF
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --full-fasta)     require_option_value "$@"; FULL_FASTA="$2"; shift 2 ;;
     --cache-dir)      require_option_value "$@"; CACHE_DIR="$2"; shift 2 ;;
     --out-dir)        require_option_value "$@"; OUT_DIR="$2"; shift 2 ;;
     --length)         require_option_value "$@"; TRIM_LEN="$2"; shift 2 ;;
@@ -50,6 +47,9 @@ require_tools python3 samtools bwa curl flock
 
 mkdir -p "${CACHE_DIR}" "${OUT_DIR}"
 
+FULL_FASTA="${CACHE_DIR}/${SYN_REF_ACCESSION}.fasta"
+OUT_REF="${OUT_DIR}/${SYN_REF_NAME}"
+
 # --- Full genome, cached and shared between runs ------------------------------
 prepare_full_reference() {
   if [[ -s "${FULL_FASTA}" && "${FORCE_DOWNLOAD}" != "yes" ]]; then
@@ -62,15 +62,7 @@ prepare_full_reference() {
   mv -f "${staged}" "${FULL_FASTA}"
 }
 
-if [[ -z "${FULL_FASTA}" ]]; then
-  FULL_FASTA="${CACHE_DIR}/${SYN_REF_ACCESSION}.fasta"
-  with_cache_lock "${CACHE_DIR}" prepare_full_reference
-elif [[ ! -s "${FULL_FASTA}" ]]; then
-  echo "ERROR: Specified full FASTA not found or empty: ${FULL_FASTA}" >&2
-  exit 1
-fi
-
-OUT_REF="${OUT_DIR}/${SYN_REF_NAME}"
+with_cache_lock "${CACHE_DIR}" prepare_full_reference
 
 # --- Trimmed reference and indexes --------------------------------------------
 build_trimmed_reference() {

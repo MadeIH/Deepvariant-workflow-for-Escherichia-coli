@@ -4,8 +4,8 @@
 # Point every default directory of config.sh into WORK_DIR, so a script that
 # wrongly accepts its arguments cannot touch the repository or the network.
 sandbox_defaults() {
-  export PROJECT_DIR="${WORK_DIR}/project"
-  mkdir -p "${PROJECT_DIR}"
+  export SYN_BASE_DIR="${WORK_DIR}/synthetic_test" SRA_BASE_DIR="${WORK_DIR}/sra_test"
+  export RUNS_DIR="${WORK_DIR}/runs"
   create_command_stubs
   export PATH="${WORK_DIR}/bin:${PATH}"
   cd "${WORK_DIR}" || return 1
@@ -67,24 +67,26 @@ test_sra_id_option_must_be_a_file_name() {
     done
     checked=$((checked + 1))
   done < <(git -C "${REPO_DIR}" grep -lE '^ +--sra-id\)' -- '*.sh' ':!tests')
-  [[ "${checked}" -ge 8 ]] || fail "only ${checked} scripts found"
+  [[ "${checked}" -ge 7 ]] || fail "only ${checked} scripts found"
 }
 
-test_sra_id_from_the_environment_is_checked() {
-  local output rc=0
+test_names_from_the_environment_are_checked() {
+  local name output rc
   sandbox_defaults || return 1
-  output="$(SRA_ID="../escaped" RUNS_DIR="${WORK_DIR}/runs" \
-    "${REPO_DIR}/run_all.sh" --run-id t --skip-synthetic 2>&1)" || rc=$?
-  [[ "${rc}" -ne 0 && "${output}" == *"Invalid SRA_ID"* ]] \
-    || fail "accepted SRA_ID=../escaped" || return 1
-  [[ ! -e "${WORK_DIR}/runs" ]] || fail "a run folder was created"
+  for name in SRA_ID SYN_RUN_NAME; do
+    rc=0
+    output="$(env "${name}=../escaped" "${REPO_DIR}/run_all.sh" --run-id t 2>&1)" || rc=$?
+    [[ "${rc}" -ne 0 && "${output}" == *"Invalid ${name}"* ]] \
+      || fail "accepted ${name}=../escaped" || return 1
+    [[ ! -e "${WORK_DIR}/runs" ]] || fail "a run folder was created" || return 1
+  done
 }
 
 # Local reads may carry any plain name, not only an SRA accession.
 test_custom_sample_names_are_accepted() {
   local output
   sandbox_defaults || return 1
-  output="$("${REPO_DIR}/sra_test/scripts/validate_sra.sh" \
+  output="$("${REPO_DIR}/sra_test/scripts/filter_sra.sh" \
     --sra-id "sample-1.v2_b" 2>&1)" || true
   [[ "${output}" != *"Invalid"* ]] || fail "${output%%$'\n'*}"
 }

@@ -190,7 +190,7 @@ test_every_parameter_is_recorded() {
     grep -qE "^${name} +: ." "${metadata}" || fail "not recorded: ${name}" || return 1
     checked=$((checked + 1))
   done < <(sed -nE 's/^([A-Z_]+)="\$\{.*/\1/p' "${REPO_DIR}/config.sh" \
-    | grep -vE '_DIR$|^DEEPVARIANT_DIGEST$|^SRA_REF_DESC$')
+    | grep -vE '_DIR$|^DEEPVARIANT_DIGEST$')
   [[ "${checked}" -ge 25 ]] || fail "only ${checked} parameters found" || return 1
   grep -qxE 'DEEPVARIANT_MODEL_TYPE +: WES' "${metadata}" || fail "wrong model type" || return 1
   grep -qxE 'FASTP_QUAL +: 33' "${metadata}" || fail "wrong FASTP_QUAL"

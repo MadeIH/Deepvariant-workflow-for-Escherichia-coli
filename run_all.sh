@@ -188,7 +188,6 @@ if [[ "${SKIP_SYNTHETIC}" != "yes" ]]; then
 
   run_step "03_syn_align" \
     "${PROJECT_DIR}/synthetic_test/scripts/align_synthetic.sh" \
-    --source wgsim \
     --ref "${SYN_REF_PATH}" \
     --reads-dir "${SYN_RUN_DIR}/wgsim" \
     --out-dir "${SYN_RUN_DIR}/wgsim"
@@ -197,8 +196,7 @@ if [[ "${SKIP_SYNTHETIC}" != "yes" ]]; then
     "${PROJECT_DIR}/synthetic_test/scripts/run_deepvariant_synthetic.sh" \
     --ref "${SYN_REF_PATH}" \
     --bam "${SYN_BAM_PATH}" \
-    --out-dir "${SYN_RUN_DIR}/output" \
-    --run-name "${SYN_RUN_NAME}"
+    --out-dir "${SYN_RUN_DIR}/output"
 
   run_step "05_syn_filter" \
     "${PROJECT_DIR}/synthetic_test/scripts/filter_synthetic.sh" \
@@ -248,11 +246,6 @@ if [[ "${SKIP_SRA}" != "yes" ]]; then
   run_step "11_sra_filter" \
     "${PROJECT_DIR}/sra_test/scripts/filter_sra.sh" \
     --ref "${SRA_REF_PATH}" \
-    --out-dir "${SRA_RUN_OUT}" \
-    --sra-id "${SRA_ID}"
-
-  run_step "12_sra_validate" \
-    "${PROJECT_DIR}/sra_test/scripts/validate_sra.sh" \
     --out-dir "${SRA_RUN_OUT}" \
     --sra-id "${SRA_ID}"
 
