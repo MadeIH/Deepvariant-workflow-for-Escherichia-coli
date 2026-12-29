@@ -8,6 +8,8 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=config.sh
 source "${SCRIPT_DIR}/config.sh"
+# shellcheck source=lib/steps.sh
+source "${SCRIPT_DIR}/lib/steps.sh"
 
 RUN_ID="$(date -u '+%Y%m%dT%H%M%SZ')"
 FORCE_DOWNLOAD="no"
@@ -120,49 +122,7 @@ CHECKSUMS_FILE="${RUN_DIR}/checksums_inputs.sha256"
 
 : > "${COMMANDS_LOG}"
 
-CURRENT_STEP="init"
-# An EXIT trap is used because Bash does not run ERR traps inside functions
-# such as run_step, so step failures would go unrecorded.
-on_exit() {
-  local rc=$?
-  [[ "${rc}" -ne 0 ]] || return 0
-  echo "ERROR: Pipeline stopped at step '${CURRENT_STEP}' (exit code ${rc})." >&2
-  echo "       Inspect log: ${RUN_DIR}/logs/${CURRENT_STEP}.log" >&2
-  {
-    echo ""
-    echo "END_UTC         : $(date -u '+%Y-%m-%dT%H:%M:%SZ')"
-    echo "STATUS          : FAILED (step=${CURRENT_STEP}, exit_code=${rc})"
-  } >> "${METADATA_FILE}"
-}
-trap on_exit EXIT
-
-run_step() {
-  local step_name="$1"
-  shift
-  CURRENT_STEP="${step_name}"
-  local log_file="${RUN_DIR}/logs/${step_name}.log"
-  local start_iso start_s end_iso end_s dur
-  start_iso="$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
-  start_s="$(date +%s)"
-
-  echo ""
-  echo "=================================================================="
-  echo "[${start_iso}] STEP: ${step_name}"
-  echo "=================================================================="
-  {
-    echo "[${start_iso}] START ${step_name}"
-    printf '  CMD:'
-    printf ' %q' "$@"
-    printf '\n'
-  } >> "${COMMANDS_LOG}"
-
-  "$@" 2>&1 | tee "${log_file}"
-
-  end_iso="$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
-  end_s="$(date +%s)"
-  dur=$(( end_s - start_s ))
-  echo "[${end_iso}] DONE  ${step_name} (exit=0, duration=${dur}s, log=${log_file})" >> "${COMMANDS_LOG}"
-}
+install_run_traps
 
 record_input_checksums() {
   local out_file="$1"

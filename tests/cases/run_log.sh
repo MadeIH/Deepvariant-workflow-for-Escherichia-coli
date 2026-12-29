@@ -1,0 +1,118 @@
+# shellcheck shell=bash
+# Regression tests for what run_all.sh records about a run. Sourced by
+# test_regressions.sh.
+
+# Set RUN_ALL to a run_all.sh command with every writable folder in WORK_DIR.
+# It is an array, not a function, so that a background start gets the script's
+# own PID.
+set_run_all_command() {
+  RUN_ALL=(env PATH="${WORK_DIR}/bin:${PATH}" RUNS_DIR="${WORK_DIR}/runs"
+    SYN_CACHE_DIR="${WORK_DIR}/syn_cache" SRA_CACHE_DIR="${WORK_DIR}/sra_cache"
+    "${REPO_DIR}/run_all.sh" --run-id t "$@")
+}
+
+# Start a command in the background with SIGINT deliverable, as from a
+# terminal. Its PID is left in SCRIPT_PID.
+start_like_from_a_terminal() {
+  set -m
+  "$@" >"${WORK_DIR}/output" 2>&1 &
+  SCRIPT_PID=$!
+  set +m
+}
+
+# Wait until a stub reports that it is running and print the stub's PID.
+wait_for_stub() {
+  local tries
+  for (( tries = 0; tries < 100; tries++ )); do
+    [[ ! -s "$1" ]] || { cat "$1"; return 0; }
+    sleep 0.1
+  done
+  return 1
+}
+
+# Signal only the script itself and check that it stops at once.
+interrupt_script() {
+  local signal="$1" expected_rc="$2" started rc=0
+  started="${SECONDS}"
+  kill "-${signal}" "${SCRIPT_PID}"
+  wait "${SCRIPT_PID}" || rc=$?
+  [[ "${rc}" -eq "${expected_rc}" ]] \
+    || fail "SIG${signal}: exit code ${rc}, expected ${expected_rc}" || return 1
+  [[ $(( SECONDS - started )) -lt 8 ]] \
+    || fail "SIG${signal}: waited for the step to finish"
+}
+
+check_interrupted_run() {
+  local signal="$1" expected_rc="$2" stub_pid run="${WORK_DIR}/runs/t"
+  rm -rf "${WORK_DIR:?}/runs" "${WORK_DIR}/stub.pid"
+  set_run_all_command --skip-sra
+  start_like_from_a_terminal "${RUN_ALL[@]}"
+  stub_pid="$(wait_for_stub "${WORK_DIR}/stub.pid")" \
+    || fail "the step never started" || return 1
+  interrupt_script "${signal}" "${expected_rc}" || return 1
+
+  ! kill -0 "${stub_pid}" 2>/dev/null \
+    || fail "SIG${signal}: the step is still running" || return 1
+  grep -q "^STATUS .*INTERRUPTED (signal=SIG${signal}, step=01_syn_prepare_reference, exit_code=${expected_rc})" \
+    "${run}/run_metadata.txt" || fail "SIG${signal}: status not recorded" || return 1
+  grep -q "INTERRUPTED 01_syn_prepare_reference (exit=${expected_rc}, duration=" \
+    "${run}/commands.log" || fail "SIG${signal}: step not closed in commands.log"
+}
+
+test_interrupted_run_is_recorded() {
+  create_command_stubs
+  # A download that hangs keeps the first step busy.
+  cat > "${WORK_DIR}/bin/curl" <<EOF
+#!/bin/sh
+echo \$\$ > "${WORK_DIR}/stub.pid"
+exec sleep 15
+EOF
+  check_interrupted_run INT 130 || return 1
+  check_interrupted_run TERM 143
+}
+
+test_failed_step_is_closed_in_commands_log() {
+  local log="${WORK_DIR}/runs/t/commands.log"
+  create_command_stubs
+  set_run_all_command --skip-sra
+  "${RUN_ALL[@]}" >/dev/null 2>&1 \
+    && { fail "run_all.sh succeeded without a reference"; return 1; }
+  grep -Eq 'FAIL +01_syn_prepare_reference \(exit=[0-9]+, duration=[0-9]+s, log=' "${log}" \
+    || fail "no FAIL line in commands.log" || return 1
+  grep -q '^STATUS .*FAILED (step=01_syn_prepare_reference' "${WORK_DIR}/runs/t/run_metadata.txt" \
+    || fail "status not recorded"
+}
+
+# Interrupting a DeepVariant script must remove its container.
+test_interrupt_removes_the_container() {
+  local script started_name client
+  create_linked_inputs
+  mkdir -p "${WORK_DIR}/bin"
+  cat > "${WORK_DIR}/bin/docker" <<EOF
+#!/bin/bash
+case "\$1" in
+  run)
+    while [[ \$# -gt 0 ]]; do [[ "\$1" == "--name" ]] && echo "\$2" > "${WORK_DIR}/name"; shift; done
+    echo \$\$ > "${WORK_DIR}/stub.pid"
+    exec sleep 15 ;;
+  rm) echo "\${!#}" >> "${WORK_DIR}/removed" ;;
+esac
+EOF
+  chmod +x "${WORK_DIR}/bin/docker"
+
+  for script in sra_test/scripts/run_deepvariant_sra.sh \
+                synthetic_test/scripts/run_deepvariant_synthetic.sh
+  do
+    rm -f "${WORK_DIR}/stub.pid" "${WORK_DIR}/name" "${WORK_DIR}/removed"
+    PATH="${WORK_DIR}/bin:${PATH}" start_like_from_a_terminal "${REPO_DIR}/${script}" \
+      --ref "${WORK_DIR}/in/ref.fasta" --bam "${WORK_DIR}/in/sample.sorted.bam" \
+      --out-dir "${WORK_DIR}/out"
+    client="$(wait_for_stub "${WORK_DIR}/stub.pid")" \
+      || fail "${script}: docker never started" || return 1
+    started_name="$(cat "${WORK_DIR}/name" 2>/dev/null)"
+    interrupt_script TERM 143 || return 1
+    [[ -n "${started_name}" && "$(cat "${WORK_DIR}/removed" 2>/dev/null)" == "${started_name}" ]] \
+      || fail "${script}: container not removed" || return 1
+    ! kill -0 "${client}" 2>/dev/null || fail "${script}: docker client still running" || return 1
+  done
+}
