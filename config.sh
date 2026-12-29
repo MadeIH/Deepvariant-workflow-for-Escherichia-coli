@@ -107,3 +107,7 @@ require_tools() {
     exit 1
   fi
 }
+
+# --- Values that may come from the environment --------------------------------
+# SRA_ID names files, so it follows the same rule as the --sra-id option.
+require_plain_name "SRA_ID" "${SRA_ID}"

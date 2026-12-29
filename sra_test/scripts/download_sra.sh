@@ -36,7 +36,7 @@ EOF
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --out-dir)        require_option_value "$@"; OUT_DIR="$2"; shift 2 ;;
-    --sra-id)         require_option_value "$@"; ACCESSION="$2"; shift 2 ;;
+    --sra-id)         require_name_option "$@"; ACCESSION="$2"; shift 2 ;;
     --ref-copy-dir)   require_option_value "$@"; REF_COPY_DIR="$2"; shift 2 ;;
     --force-download) FORCE_DOWNLOAD="yes"; shift ;;
     -h|--help)        usage; exit 0 ;;

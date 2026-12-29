@@ -52,3 +52,39 @@ test_ordinary_run_ids_are_accepted() {
     [[ -d "${WORK_DIR}/runs/${run_id}" ]] || fail "rejected: ${run_id}" || return 1
   done
 }
+
+# A sample name is used in file names and Docker mounts, so it must not be able
+# to leave its folder. Every script with --sra-id is checked.
+test_sra_id_option_must_be_a_file_name() {
+  local script value output rc checked=0
+  sandbox_defaults || return 1
+  while read -r script; do
+    for value in "../escaped" "a/b" ".hidden" "with space" "a:b" "-x"; do
+      rc=0
+      output="$("${REPO_DIR}/${script}" --sra-id "${value}" 2>&1)" || rc=$?
+      [[ "${rc}" -ne 0 && "${output}" == *"Invalid --sra-id"* ]] \
+        || fail "${script} accepted '${value}'" || return 1
+    done
+    checked=$((checked + 1))
+  done < <(git -C "${REPO_DIR}" grep -lE '^ +--sra-id\)' -- '*.sh' ':!tests')
+  [[ "${checked}" -ge 8 ]] || fail "only ${checked} scripts found"
+}
+
+test_sra_id_from_the_environment_is_checked() {
+  local output rc=0
+  sandbox_defaults || return 1
+  output="$(SRA_ID="../escaped" RUNS_DIR="${WORK_DIR}/runs" \
+    "${REPO_DIR}/run_all.sh" --run-id t --skip-synthetic 2>&1)" || rc=$?
+  [[ "${rc}" -ne 0 && "${output}" == *"Invalid SRA_ID"* ]] \
+    || fail "accepted SRA_ID=../escaped" || return 1
+  [[ ! -e "${WORK_DIR}/runs" ]] || fail "a run folder was created"
+}
+
+# Local reads may carry any plain name, not only an SRA accession.
+test_custom_sample_names_are_accepted() {
+  local output
+  sandbox_defaults || return 1
+  output="$("${REPO_DIR}/sra_test/scripts/validate_sra.sh" \
+    --sra-id "sample-1.v2_b" 2>&1)" || true
+  [[ "${output}" != *"Invalid"* ]] || fail "${output%%$'\n'*}"
+}
