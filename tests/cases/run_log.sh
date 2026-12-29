@@ -168,3 +168,12 @@ test_sra_checksums_verify() {
   "${RUN_ALL[@]}" >"${WORK_DIR}/output" 2>&1 || true
   assert_checksums_verify sra_ref sra_raw_r1 sra_raw_r2 sra_clean_r1 sra_clean_r2
 }
+
+# A skipped test must be visible in the metadata, not only as missing files.
+test_run_scope_is_recorded() {
+  create_command_stubs
+  set_run_all_command --skip-sra
+  "${RUN_ALL[@]}" >/dev/null 2>&1 || true
+  grep -qx 'TESTS           : synthetic=run, sra=skipped' "${WORK_DIR}/runs/t/run_metadata.txt" \
+    || fail "run scope not recorded"
+}
