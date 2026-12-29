@@ -50,8 +50,11 @@ fi
 
 # --- 2. Create isolated run folder (never overwrite or mix runs) --------------
 RUN_DIR="${RUNS_DIR}/${RUN_ID}"
-if [[ -e "${RUN_DIR}" ]]; then
-  echo "ERROR: Run directory already exists (refusing to overwrite or mix runs): ${RUN_DIR}" >&2
+# Plain mkdir creates the folder or fails, in a single step: two runs with the
+# same ID cannot both get it.
+mkdir -p "$(dirname "${RUN_DIR}")"
+if ! mkdir "${RUN_DIR}"; then
+  echo "ERROR: Run directory already exists or cannot be created (refusing to overwrite or mix runs): ${RUN_DIR}" >&2
   exit 1
 fi
 

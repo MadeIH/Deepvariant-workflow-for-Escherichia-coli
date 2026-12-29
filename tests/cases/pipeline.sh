@@ -105,3 +105,28 @@ test_equivalent_indels_are_shared() {
       || fail "${name%%:*}.vcf has ${actual} records, expected ${expected}" || return 1
   done
 }
+
+# --- Two runs with the same ID must never share a folder ----------------------
+test_concurrent_run_cannot_share_a_folder() {
+  local runs_dir="${WORK_DIR}/runs" output rc=0
+  create_command_stubs
+
+  # This mkdir lets another run create the folder first, right after run_all.sh
+  # has had its chance to check that the folder does not exist.
+  cat > "${WORK_DIR}/bin/mkdir" <<EOF
+#!/bin/bash
+for arg in "\$@"; do
+  [[ "\${arg}" != "${runs_dir}/same"* ]] || $(command -v mkdir) -p "${runs_dir}/same"
+done
+exec $(command -v mkdir) "\$@"
+EOF
+  chmod +x "${WORK_DIR}/bin/mkdir"
+
+  output="$(PATH="${WORK_DIR}/bin:${PATH}" RUNS_DIR="${runs_dir}" \
+    "${REPO_DIR}/run_all.sh" --run-id same --skip-synthetic --skip-sra 2>&1)" || rc=$?
+
+  [[ "${rc}" -ne 0 ]] || fail "run_all.sh reused a folder it did not create" || return 1
+  grep -q 'already exists' <<<"${output}" || fail "unexpected error message" || return 1
+  [[ ! -e "${runs_dir}/same/run_metadata.txt" ]] \
+    || fail "run_all.sh wrote into the other run's folder"
+}
