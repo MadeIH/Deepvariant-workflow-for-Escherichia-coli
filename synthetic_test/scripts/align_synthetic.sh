@@ -51,7 +51,7 @@ fi
 READS_DIR="${READS_DIR:-${SYN_BASE_DIR}/${SOURCE}}"
 OUT_DIR="${OUT_DIR:-${READS_DIR}}"
 
-require_tools bwa samtools
+require_tools bwa samtools flock
 
 READ1="${READS_DIR}/reads_R1.fastq.gz"
 READ2="${READS_DIR}/reads_R2.fastq.gz"
@@ -68,9 +68,8 @@ done
 
 mkdir -p "${OUT_DIR}"
 
-if [[ ! -f "${REF_FASTA}.bwt" ]]; then
-  echo "Building BWA index for reference: ${REF_FASTA}"
-  bwa index "${REF_FASTA}"
+if ! reference_indexes_complete "${REF_FASTA}"; then
+  with_cache_lock "$(dirname "${REF_FASTA}")" ensure_reference_indexes "${REF_FASTA}"
 fi
 
 echo "Aligning '${SOURCE}' reads with BWA-MEM (-K ${BWA_BATCH_BASES}, -t ${THREADS})..."

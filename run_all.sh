@@ -41,7 +41,7 @@ done
 # --- 1. Pre-flight tool verification ------------------------------------------
 require_tools \
   bwa samtools bcftools tabix wgsim fastp \
-  fasterq-dump prefetch jq python3 curl gzip docker sha256sum
+  fasterq-dump prefetch jq python3 curl gzip docker sha256sum flock
 
 if ! bcftools +fixploidy --help >/dev/null 2>&1; then
   echo "ERROR: bcftools +fixploidy plugin is not available in PATH." >&2
@@ -61,6 +61,7 @@ mkdir -p \
   "${RUN_DIR}/synthetic_test/induced" \
   "${RUN_DIR}/synthetic_test/wgsim" \
   "${RUN_DIR}/synthetic_test/output" \
+  "${RUN_DIR}/sra_test/input" \
   "${RUN_DIR}/sra_test/fastp" \
   "${RUN_DIR}/sra_test/output" \
   "${RUN_DIR}/report"
@@ -172,7 +173,7 @@ record_input_checksums() {
   fi
   if [[ "${SKIP_SRA}" != "yes" ]]; then
     entries+=(
-      "sra_ref:${SRA_CACHE_DIR}/${SRA_REF_NAME}"
+      "sra_ref:${SRA_REF_PATH}"
       "sra_raw_r1:${SRA_CACHE_DIR}/${SRA_ID}_1.fastq.gz"
       "sra_raw_r2:${SRA_CACHE_DIR}/${SRA_ID}_2.fastq.gz"
       "sra_clean_r1:${RUN_DIR}/sra_test/fastp/${SRA_ID}_1.clean.fastq.gz"
@@ -246,13 +247,15 @@ fi
 if [[ "${SKIP_SRA}" != "yes" ]]; then
   SRA_RUN_FASTP="${RUN_DIR}/sra_test/fastp"
   SRA_RUN_OUT="${RUN_DIR}/sra_test/output"
-  SRA_REF_PATH="${SRA_CACHE_DIR}/${SRA_REF_NAME}"
+  # Private copy: another run refreshing the cache cannot affect this one.
+  SRA_REF_PATH="${RUN_DIR}/sra_test/input/${SRA_REF_NAME}"
   SRA_BAM_PATH="${SRA_RUN_OUT}/${SRA_ID}.sorted.bam"
 
   run_step "06_sra_download" \
     "${PROJECT_DIR}/sra_test/scripts/download_sra.sh" \
     --out-dir "${SRA_CACHE_DIR}" \
     --sra-id "${SRA_ID}" \
+    --ref-copy-dir "${RUN_DIR}/sra_test/input" \
     "${FORCE_FLAG[@]}"
 
   run_step "07_sra_fastp" \

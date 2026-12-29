@@ -47,7 +47,7 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-require_tools bwa samtools
+require_tools bwa samtools flock
 
 TRIM_R1="${READS_DIR}/${ACCESSION}_1.clean.fastq.gz"
 TRIM_R2="${READS_DIR}/${ACCESSION}_2.clean.fastq.gz"
@@ -66,8 +66,9 @@ mkdir -p "${OUT_DIR}"
 OUT_BAM="${OUT_DIR}/${ACCESSION}.sorted.bam"
 FLAGSTAT_TXT="${OUT_BAM%.bam}.flagstat.txt"
 
-[[ -f "${REF_FASTA}.fai" ]] || samtools faidx "${REF_FASTA}"
-[[ -f "${REF_FASTA}.bwt" && -f "${REF_FASTA}.sa" ]] || bwa index "${REF_FASTA}"
+if ! reference_indexes_complete "${REF_FASTA}"; then
+  with_cache_lock "$(dirname "${REF_FASTA}")" ensure_reference_indexes "${REF_FASTA}"
+fi
 
 echo "Confirmed reference (.fai):"
 cat "${REF_FASTA}.fai"

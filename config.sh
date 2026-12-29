@@ -85,6 +85,9 @@ FILTER_MIN_GQ="${FILTER_MIN_GQ:-20}"
 BCFTOOLS_MIN_QUAL="${BCFTOOLS_MIN_QUAL:-20}"
 
 # --- Shared helper functions --------------------------------------------------
+# shellcheck source=lib/cache.sh
+source "${CONFIG_DIR}/lib/cache.sh"
+
 require_tools() {
   local missing=0 tool
   for tool in "$@"; do

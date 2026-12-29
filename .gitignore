@@ -1,0 +1,3 @@
+# Lock and scratch files of the shared download cache
+.cache.lock
+.scratch.*/
