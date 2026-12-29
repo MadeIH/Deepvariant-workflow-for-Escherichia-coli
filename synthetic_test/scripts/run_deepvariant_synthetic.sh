@@ -82,7 +82,7 @@ echo "Output directory  : ${RUN_OUT_ABS}"
 
 set_deepvariant_input_mounts "${REF_ABS}" "${BAM_ABS}"
 
-docker run --rm \
+run_deepvariant_container \
   --user "$(id -u):$(id -g)" \
   -e MPLCONFIGDIR=/tmp \
   "${DOCKER_MOUNTS[@]}" \

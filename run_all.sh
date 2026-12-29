@@ -8,6 +8,10 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=config.sh
 source "${SCRIPT_DIR}/config.sh"
+# shellcheck source=lib/checksums.sh
+source "${SCRIPT_DIR}/lib/checksums.sh"
+# shellcheck source=lib/steps.sh
+source "${SCRIPT_DIR}/lib/steps.sh"
 
 RUN_ID="$(date -u '+%Y%m%dT%H%M%SZ')"
 FORCE_DOWNLOAD="no"
@@ -77,6 +81,11 @@ METADATA_FILE="${RUN_DIR}/run_metadata.txt"
 COMMANDS_LOG="${RUN_DIR}/commands.log"
 CHECKSUMS_FILE="${RUN_DIR}/checksums_inputs.sha256"
 
+# "skipped" if the --skip flag of a test was given.
+test_scope() {
+  if [[ "$1" == "yes" ]]; then echo "skipped"; else echo "run"; fi
+}
+
 # --- 3. Record run metadata, versions, Docker digest, and parameters ----------
 {
   echo "=================================================================="
@@ -105,9 +114,9 @@ CHECKSUMS_FILE="${RUN_DIR}/checksums_inputs.sha256"
   echo "python3         : $(python3 --version)"
   echo "docker          : $(docker --version)"
   echo "deepvariant_ref : ${DEEPVARIANT_IMAGE}"
-  echo "deepvariant_id  : $(docker image inspect "${DEEPVARIANT_IMAGE}" --format '{{.Id}} {{.RepoDigests}}' 2>/dev/null || echo 'not yet pulled locally')"
   echo ""
   echo "--- Pinned Parameters & Seeds ---"
+  echo "TESTS           : synthetic=$(test_scope "${SKIP_SYNTHETIC}"), sra=$(test_scope "${SKIP_SRA}")"
   echo "THREADS         : ${THREADS} (MAX_THREADS=${MAX_THREADS})"
   echo "DV_SHARDS       : ${DV_SHARDS}"
   echo "FASTP_THREADS   : ${FASTP_THREADS}"
@@ -119,93 +128,50 @@ CHECKSUMS_FILE="${RUN_DIR}/checksums_inputs.sha256"
 } > "${METADATA_FILE}"
 
 : > "${COMMANDS_LOG}"
+echo "# Verify from the run folder: sha256sum -c $(basename "${CHECKSUMS_FILE}")" \
+  > "${CHECKSUMS_FILE}"
 
-CURRENT_STEP="init"
-# An EXIT trap is used because Bash does not run ERR traps inside functions
-# such as run_step, so step failures would go unrecorded.
-on_exit() {
-  local rc=$?
-  [[ "${rc}" -ne 0 ]] || return 0
-  echo "ERROR: Pipeline stopped at step '${CURRENT_STEP}' (exit code ${rc})." >&2
-  echo "       Inspect log: ${RUN_DIR}/logs/${CURRENT_STEP}.log" >&2
-  {
-    echo ""
-    echo "END_UTC         : $(date -u '+%Y-%m-%dT%H:%M:%SZ')"
-    echo "STATUS          : FAILED (step=${CURRENT_STEP}, exit_code=${rc})"
-  } >> "${METADATA_FILE}"
-}
-trap on_exit EXIT
+install_run_traps
 
-run_step() {
-  local step_name="$1"
-  shift
-  CURRENT_STEP="${step_name}"
-  local log_file="${RUN_DIR}/logs/${step_name}.log"
-  local start_iso start_s end_iso end_s dur
-  start_iso="$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
-  start_s="$(date +%s)"
-
-  echo ""
-  echo "=================================================================="
-  echo "[${start_iso}] STEP: ${step_name}"
-  echo "=================================================================="
-  {
-    echo "[${start_iso}] START ${step_name}"
-    printf '  CMD:'
-    printf ' %q' "$@"
-    printf '\n'
-  } >> "${COMMANDS_LOG}"
-
-  "$@" 2>&1 | tee "${log_file}"
-
-  end_iso="$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
-  end_s="$(date +%s)"
-  dur=$(( end_s - start_s ))
-  echo "[${end_iso}] DONE  ${step_name} (exit=0, duration=${dur}s, log=${log_file})" >> "${COMMANDS_LOG}"
+# Appended by a step, so that the ID is also known on a machine that had to
+# pull the image.
+record_deepvariant_image() {
+  local image_id
+  ensure_deepvariant_image
+  image_id="$(deepvariant_image_id)"
+  printf '\n--- DeepVariant image in the local daemon ---\ndeepvariant_id  : %s\n' \
+    "${image_id}" | tee -a "${METADATA_FILE}"
 }
 
-record_input_checksums() {
-  local out_file="$1"
-  : > "${out_file}"
-  local entries=()
-  if [[ "${SKIP_SYNTHETIC}" != "yes" ]]; then
-    entries+=(
-      "syn_full_ref:${SYN_CACHE_DIR}/${SYN_REF_ACCESSION}.fasta"
-      "syn_trimmed_ref:${RUN_DIR}/synthetic_test/input/${SYN_REF_NAME}"
-      "syn_mutant_fasta:${RUN_DIR}/synthetic_test/induced/ecoli_mutant.fasta"
-      "syn_reads_r1:${RUN_DIR}/synthetic_test/wgsim/reads_R1.fastq.gz"
-      "syn_reads_r2:${RUN_DIR}/synthetic_test/wgsim/reads_R2.fastq.gz"
-    )
-  fi
-  if [[ "${SKIP_SRA}" != "yes" ]]; then
-    entries+=(
-      "sra_ref:${SRA_REF_PATH}"
-      "sra_raw_r1:${SRA_CACHE_DIR}/${SRA_ID}_1.fastq.gz"
-      "sra_raw_r2:${SRA_CACHE_DIR}/${SRA_ID}_2.fastq.gz"
-      "sra_clean_r1:${RUN_DIR}/sra_test/fastp/${SRA_ID}_1.clean.fastq.gz"
-      "sra_clean_r2:${RUN_DIR}/sra_test/fastp/${SRA_ID}_2.clean.fastq.gz"
-    )
-  fi
+# Each test records its inputs as soon as they exist, so that a later failure
+# does not lose them.
+record_synthetic_checksums() {
+  append_checksums "${CHECKSUMS_FILE}" "${RUN_DIR}" \
+    "syn_full_ref:${SYN_CACHE_DIR}/${SYN_REF_ACCESSION}.fasta" \
+    "syn_trimmed_ref:${RUN_DIR}/synthetic_test/input/${SYN_REF_NAME}" \
+    "syn_mutant_fasta:${RUN_DIR}/synthetic_test/induced/ecoli_mutant.fasta" \
+    "syn_reads_r1:${RUN_DIR}/synthetic_test/wgsim/reads_R1.fastq.gz" \
+    "syn_reads_r2:${RUN_DIR}/synthetic_test/wgsim/reads_R2.fastq.gz"
+  cat "${CHECKSUMS_FILE}"
+}
 
-  local entry label path hash
-  for entry in "${entries[@]}"; do
-    label="${entry%%:*}"
-    path="${entry#*:}"
-    if [[ ! -f "${path}" ]]; then
-      echo "ERROR: Expected input file missing for checksum: ${path}" >&2
-      return 1
-    fi
-    hash="$(sha256sum "${path}" | awk '{print $1}')"
-    printf '%s  %s  (%s)\n' "${hash}" "${label}" "$(basename "${path}")" >> "${out_file}"
-  done
-
-  echo "Input SHA256 checksums recorded in: ${out_file}"
-  cat "${out_file}"
+record_sra_checksums() {
+  append_checksums "${CHECKSUMS_FILE}" "${RUN_DIR}" \
+    "sra_ref:${SRA_REF_PATH}" \
+    "sra_raw_r1:${SRA_CACHE_DIR}/${SRA_ID}_1.fastq.gz" \
+    "sra_raw_r2:${SRA_CACHE_DIR}/${SRA_ID}_2.fastq.gz" \
+    "sra_clean_r1:${RUN_DIR}/sra_test/fastp/${SRA_ID}_1.clean.fastq.gz" \
+    "sra_clean_r2:${RUN_DIR}/sra_test/fastp/${SRA_ID}_2.clean.fastq.gz"
+  cat "${CHECKSUMS_FILE}"
 }
 
 FORCE_FLAG=()
 if [[ "${FORCE_DOWNLOAD}" == "yes" ]]; then
   FORCE_FLAG=(--force-download)
+fi
+
+if [[ "${SKIP_SYNTHETIC}" != "yes" || "${SKIP_SRA}" != "yes" ]]; then
+  run_step "00_docker_image" record_deepvariant_image
 fi
 
 # --- 4. Test 1: Controlled Synthetic Benchmark --------------------------------
@@ -227,6 +193,8 @@ if [[ "${SKIP_SYNTHETIC}" != "yes" ]]; then
     --ref "${SYN_REF_PATH}" \
     --induced-dir "${SYN_RUN_DIR}/induced" \
     --wgsim-dir "${SYN_RUN_DIR}/wgsim"
+
+  run_step "02b_record_input_checksums" record_synthetic_checksums
 
   run_step "03_syn_align" \
     "${PROJECT_DIR}/synthetic_test/scripts/align_synthetic.sh" \
@@ -269,13 +237,9 @@ if [[ "${SKIP_SRA}" != "yes" ]]; then
     --in-dir "${SRA_CACHE_DIR}" \
     --out-dir "${SRA_RUN_FASTP}" \
     --sra-id "${SRA_ID}"
-fi
 
-# --- 6. Record input checksums before downstream SRA variant calling ----------
-run_step "08_record_input_checksums" \
-  record_input_checksums "${CHECKSUMS_FILE}"
+  run_step "08_record_input_checksums" record_sra_checksums
 
-if [[ "${SKIP_SRA}" != "yes" ]]; then
   run_step "09_sra_align" \
     "${PROJECT_DIR}/sra_test/scripts/align_sra.sh" \
     --ref "${SRA_REF_PATH}" \
@@ -317,7 +281,7 @@ if [[ "${SKIP_SRA}" != "yes" ]]; then
     --sra-id "${SRA_ID}"
 fi
 
-# --- 7. Consolidated report & manifest ----------------------------------------
+# --- 6. Consolidated report & manifest ----------------------------------------
 run_step "15_global_summary" \
   "${PROJECT_DIR}/global_summary.sh" \
   --run-dir "${RUN_DIR}" \

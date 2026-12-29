@@ -7,6 +7,41 @@
 # files it needs.
 # ==============================================================================
 
+DEEPVARIANT_CONTAINER=""
+
+# Pull the pinned image if the Docker daemon does not have it yet.
+ensure_deepvariant_image() {
+  docker image inspect "${DEEPVARIANT_IMAGE}" >/dev/null 2>&1 \
+    || docker pull "${DEEPVARIANT_IMAGE}"
+}
+
+# Print the ID and repository digests that the daemon resolved for the image.
+deepvariant_image_id() {
+  docker image inspect "${DEEPVARIANT_IMAGE}" --format '{{.Id}} {{.RepoDigests}}'
+}
+
+# Remove the running container, then stop its client. A signal sent to the
+# client alone is forwarded to the container, where it is ignored.
+stop_deepvariant_container() {
+  docker rm --force "${DEEPVARIANT_CONTAINER}" >/dev/null 2>&1 || true
+  kill "$1" 2>/dev/null || true
+  wait "$1" 2>/dev/null || true
+}
+
+# `docker run --rm` that also removes the container if the script is interrupted.
+run_deepvariant_container() {
+  local client rc=0
+  DEEPVARIANT_CONTAINER="deepvariant-$$-${RANDOM}"
+  docker run --rm --name "${DEEPVARIANT_CONTAINER}" "$@" &
+  client=$!
+  trap 'stop_deepvariant_container "${client}"; exit 129' HUP
+  trap 'stop_deepvariant_container "${client}"; exit 130' INT
+  trap 'stop_deepvariant_container "${client}"; exit 143' TERM
+  wait "${client}" || rc=$?
+  trap - HUP INT TERM
+  return "${rc}"
+}
+
 # Add to DOCKER_MOUNTS a read-only mount of <file> as <container_dir>/<name>.
 add_input_mount() {
   local file="$1" container_dir="$2" host_path
