@@ -182,8 +182,11 @@ if have "${SYN_TRUTH_RAW}"; then
   tabix -f -p vcf "${SYN_TRUTH_GZ}"
 fi
 
-if [[ -f "${SYN_HAP_VCF}" && -f "${SYN_TRUTH_GZ}" ]]; then
-  bcftools isec -f PASS -c none -p "${TMP_DIR}/isec_syn" "${SYN_HAP_VCF}" "${SYN_TRUTH_GZ}"
+if [[ -f "${SYN_HAP_VCF}" && -f "${SYN_TRUTH_GZ}" && -f "${SYN_REF}" ]]; then
+  normalize_vcf "${SYN_REF}" "${SYN_HAP_VCF}" "${TMP_DIR}/calls.norm.vcf.gz"
+  normalize_vcf "${SYN_REF}" "${SYN_TRUTH_GZ}" "${TMP_DIR}/truth.norm.vcf.gz"
+  bcftools isec -f PASS -c none -p "${TMP_DIR}/isec_syn" \
+    "${TMP_DIR}/calls.norm.vcf.gz" "${TMP_DIR}/truth.norm.vcf.gz"
   mv -f "${TMP_DIR}/isec_syn/0000.vcf" "${BENCH_DIR}/FP_deepvariant_only.vcf"
   mv -f "${TMP_DIR}/isec_syn/0001.vcf" "${BENCH_DIR}/FN_truth_only.vcf"
   mv -f "${TMP_DIR}/isec_syn/0002.vcf" "${BENCH_DIR}/TP_shared.vcf"

@@ -135,7 +135,8 @@ Start with `runs/<RUN_ID>/report/summary_metrics_report.txt`. The **[Interpretat
 │   ├── deepvariant.sh         # DeepVariant image, input mounts and container
 │   ├── paths.sh               # Path resolution
 │   ├── run_metadata.sh        # Scope and settings of a run, written and read back
-│   └── steps.sh               # Step execution, failures and signals
+│   ├── steps.sh               # Step execution, failures and signals
+│   └── variants.sh            # From DeepVariant calls to the final haploid calls
 ├── .github/workflows/ci.yml   # ShellCheck, regression and unit tests
 ├── docs/
 │   ├── GUIDE.md               # How to interpret the results

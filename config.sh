@@ -96,6 +96,8 @@ source "${PROJECT_DIR}/lib/cli.sh"
 source "${PROJECT_DIR}/lib/deepvariant.sh"
 # shellcheck source=lib/paths.sh
 source "${PROJECT_DIR}/lib/paths.sh"
+# shellcheck source=lib/variants.sh
+source "${PROJECT_DIR}/lib/variants.sh"
 
 require_tools() {
   local missing=0 tool
