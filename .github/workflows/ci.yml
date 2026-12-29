@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  SHELLCHECK_VERSION: "0.11.0"
+
+jobs:
+  shellcheck:
+    name: ShellCheck
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install pinned ShellCheck
+        run: >
+          "$CONDA/bin/conda" create --yes --prefix "$RUNNER_TEMP/lint-env"
+          --override-channels --channel conda-forge
+          "shellcheck=$SHELLCHECK_VERSION"
+
+      - name: Lint every tracked shell script
+        run: >
+          git ls-files -z '*.sh' |
+          xargs -0 "$RUNNER_TEMP/lint-env/bin/shellcheck"
+          --external-sources --source-path=SCRIPTDIR --severity=warning
+
+  regressions:
+    name: Regression tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Restore the pipeline environment
+        id: env-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/dv-env
+          key: dv-env-${{ runner.os }}-${{ hashFiles('environment.yml') }}
+
+      - name: Create the pipeline environment
+        if: steps.env-cache.outputs.cache-hit != 'true'
+        run: >
+          "$CONDA/bin/conda" env create --prefix "$RUNNER_TEMP/dv-env"
+          --file environment.yml
+
+      - name: Run regression tests
+        run: |
+          export PATH="$RUNNER_TEMP/dv-env/bin:$PATH"
+          ./tests/test_regressions.sh
