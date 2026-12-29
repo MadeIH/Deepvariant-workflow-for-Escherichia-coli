@@ -165,3 +165,23 @@ test_compare_fails_on_unreadable_files() {
   [[ "$(grep -c '^\[FAIL\].*could not be read' "${WORK_DIR}/log")" -eq 2 ]] \
     || fail "expected the VCF and the fastp report to fail"
 }
+
+# The sample name comes from the runs, not from the caller's environment.
+test_compare_reads_the_sample_from_the_runs() {
+  local run
+  for run in a b other; do
+    (
+      SRA_ID="custom"
+      [[ "${run}" != "other" ]] || SRA_ID="different"
+      create_fake_run "${WORK_DIR}/${run}"
+      # The line as written by runs made before every parameter was recorded.
+      echo "SRA_ID          : ${SRA_ID} (ref=CP000819.1, markdup=no)" \
+        > "${WORK_DIR}/${run}/run_metadata.txt"
+    )
+  done
+  "${REPO_DIR}/compare_runs.sh" "${WORK_DIR}/a" "${WORK_DIR}/b" >"${WORK_DIR}/log" 2>&1 \
+    || fail "identical runs of another sample: $(grep -m1 FAIL "${WORK_DIR}/log")" || return 1
+  ! "${REPO_DIR}/compare_runs.sh" "${WORK_DIR}/a" "${WORK_DIR}/other" >"${WORK_DIR}/log" 2>&1 \
+    || fail "runs of two samples were accepted" || return 1
+  grep -q 'different SRA_ID' "${WORK_DIR}/log" || fail "no explanation"
+}

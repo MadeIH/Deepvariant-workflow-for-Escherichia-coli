@@ -5,6 +5,8 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=config.sh
 source "${SCRIPT_DIR}/config.sh"
+# shellcheck source=lib/run_metadata.sh
+source "${SCRIPT_DIR}/lib/run_metadata.sh"
 
 RUN_DIR=""
 SYN_DIR=""
@@ -44,6 +46,7 @@ done
 # A run folder and the project hold the two tests in the same layout.
 if [[ -n "${RUN_DIR}" ]]; then
   RUN_DIR="$(abs_path "${RUN_DIR}")"
+  load_run_parameters "${RUN_DIR}"
   SYN_ROOT="${RUN_DIR}/synthetic_test"
   SRA_ROOT="${RUN_DIR}/sra_test"
   REPORT_DIR="${REPORT_DIR:-${RUN_DIR}/report}"

@@ -52,3 +52,24 @@ test_pipeline_runs_from_start_to_end() {
   grep -A3 'CONCORDANCE (sample)' "${report}" | tr -s ' ' | grep -qx " Shared : ${truth}" \
     || fail "concordance does not show ${truth} shared variants"
 }
+
+# A report can be rebuilt, and two runs compared, without repeating the
+# settings the runs were made with.
+test_later_scripts_use_the_settings_of_the_run() {
+  local run="${WORK_DIR}/runs/one" report before
+  report="${run}/report/summary_metrics_report.txt"
+  create_deepvariant_stub
+  create_pipeline_inputs sample
+  run_pipeline one SRA_ID=sample FILTER_MIN_DP=12 || return 1
+  run_pipeline two SRA_ID=sample FILTER_MIN_DP=12 || return 1
+
+  "${REPO_DIR}/compare_runs.sh" "${run}" "${WORK_DIR}/runs/two" >"${WORK_DIR}/log" 2>&1 \
+    || fail "compare: $(grep -m1 -E 'FAIL|ERROR' "${WORK_DIR}/log")" || return 1
+
+  before="$(grep -v '^Generated' "${report}")"
+  "${REPO_DIR}/global_summary.sh" --run-dir "${run}" \
+    --sra-input-dir "${WORK_DIR}/sra_cache" >"${WORK_DIR}/log" 2>&1 \
+    || fail "global_summary: $(tail -n 1 "${WORK_DIR}/log")" || return 1
+  diff <(echo "${before}") <(grep -v '^Generated' "${report}") >"${WORK_DIR}/log" \
+    || fail "the rebuilt report differs: $(sed -n 2p "${WORK_DIR}/log")"
+}

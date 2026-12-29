@@ -178,3 +178,20 @@ test_run_scope_is_recorded() {
   grep -qx 'TESTS           : synthetic=run, sra=skipped' "${WORK_DIR}/runs/t/run_metadata.txt" \
     || fail "run scope not recorded"
 }
+
+# Every setting of config.sh that can change a result must be in the metadata.
+# Folders are recorded apart, and the digest is part of the image name.
+test_every_parameter_is_recorded() {
+  local name metadata="${WORK_DIR}/runs/t/run_metadata.txt" checked=0
+  create_command_stubs
+  set_run_all_command --skip-sra
+  DEEPVARIANT_MODEL_TYPE=WES FASTP_QUAL=33 "${RUN_ALL[@]}" >/dev/null 2>&1 || true
+  while read -r name; do
+    grep -qE "^${name} +: ." "${metadata}" || fail "not recorded: ${name}" || return 1
+    checked=$((checked + 1))
+  done < <(sed -nE 's/^([A-Z_]+)="\$\{.*/\1/p' "${REPO_DIR}/config.sh" \
+    | grep -vE '_DIR$|^DEEPVARIANT_DIGEST$|^SRA_REF_DESC$')
+  [[ "${checked}" -ge 25 ]] || fail "only ${checked} parameters found" || return 1
+  grep -qxE 'DEEPVARIANT_MODEL_TYPE +: WES' "${metadata}" || fail "wrong model type" || return 1
+  grep -qxE 'FASTP_QUAL +: 33' "${metadata}" || fail "wrong FASTP_QUAL"
+}

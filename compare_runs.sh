@@ -5,8 +5,8 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=config.sh
 source "${SCRIPT_DIR}/config.sh"
-# shellcheck source=lib/run_scope.sh
-source "${SCRIPT_DIR}/lib/run_scope.sh"
+# shellcheck source=lib/run_metadata.sh
+source "${SCRIPT_DIR}/lib/run_metadata.sh"
 
 require_tools bcftools diff jq mktemp
 
@@ -159,6 +159,20 @@ if [[ "${SCOPE}" == "synthetic=skipped, sra=skipped" ]]; then
   echo "ERROR: Both runs skipped both tests: nothing to compare." >&2
   exit 1
 fi
+
+# Load a setting that names files from both runs, which must agree on it.
+load_shared_parameter() {
+  local name="$1" value_b
+  value_b="$(read_run_parameter "${RUN_B}" "${name}")"
+  load_run_parameter "${RUN_A}" "${name}"
+  if [[ "${!name}" != "${value_b}" ]]; then
+    echo "ERROR: The runs used a different ${name} (A: ${!name}; B: ${value_b})." >&2
+    exit 1
+  fi
+}
+
+[[ "${SCOPE}" == *"synthetic=skipped"* ]] || load_shared_parameter SYN_RUN_NAME
+[[ "${SCOPE}" == *"sra=skipped"* ]] || load_shared_parameter SRA_ID
 
 echo "=================================================================="
 echo "COMPARING PIPELINE RUNS (VCF headers excluded)"

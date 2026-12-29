@@ -10,8 +10,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/config.sh"
 # shellcheck source=lib/checksums.sh
 source "${SCRIPT_DIR}/lib/checksums.sh"
-# shellcheck source=lib/run_scope.sh
-source "${SCRIPT_DIR}/lib/run_scope.sh"
+# shellcheck source=lib/run_metadata.sh
+source "${SCRIPT_DIR}/lib/run_metadata.sh"
 # shellcheck source=lib/steps.sh
 source "${SCRIPT_DIR}/lib/steps.sh"
 
@@ -112,16 +112,9 @@ CHECKSUMS_FILE="${RUN_DIR}/checksums_inputs.sha256"
   echo "docker          : $(docker --version)"
   echo "deepvariant_ref : ${DEEPVARIANT_IMAGE}"
   echo ""
-  echo "--- Pinned Parameters & Seeds ---"
   format_run_scope "${SKIP_SYNTHETIC}" "${SKIP_SRA}"
-  echo "THREADS         : ${THREADS} (MAX_THREADS=${MAX_THREADS})"
-  echo "DV_SHARDS       : ${DV_SHARDS}"
-  echo "FASTP_THREADS   : ${FASTP_THREADS}"
-  echo "BWA_BATCH_BASES : ${BWA_BATCH_BASES}"
-  echo "MUT_SEED        : ${MUT_SEED} (density=${MUT_DENSITY}, titv=${MUT_TITV}, cluster_prob=${MUT_CLUSTER_PROB})"
-  echo "WGSIM_SEED      : ${WGSIM_SEED} (N=${WGSIM_PAIRS}, len=${WGSIM_READ_LEN}, d=${WGSIM_INSERT_MEAN}, s=${WGSIM_INSERT_SD}, e=${WGSIM_ERROR_RATE})"
-  echo "SRA_ID          : ${SRA_ID} (ref=${SRA_REF_ACCESSION}, markdup=${SRA_MARKDUP})"
-  echo "FILTER          : PASS, FMT/DP>=${FILTER_MIN_DP}, FMT/GQ>=${FILTER_MIN_GQ}, bcftools QUAL>=${BCFTOOLS_MIN_QUAL}"
+  echo ""
+  format_run_parameters
 } > "${METADATA_FILE}"
 
 : > "${COMMANDS_LOG}"

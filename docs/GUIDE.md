@@ -73,7 +73,7 @@ Confirm that the run is complete and the data are sound. A problem here invalida
 
 Open `runs/<RUN_ID>/run_metadata.txt`. A complete run ends with `STATUS : SUCCESS`. A failed run ends with `STATUS : FAILED`, and a run stopped by Ctrl-C, `kill` or a closed terminal ends with `STATUS : INTERRUPTED`. Both name the step, whose output is in `logs/<step>.log`. **If there is no `STATUS` line, the run is still in progress or was killed with no chance to record it (`kill -9`, power loss); treat it as incomplete.**
 
-The `TESTS` line shows which tests the run included.
+The `TESTS` line shows which tests the run included, and `Run Parameters` lists every setting it used. `global_summary.sh --run-dir` reads them back, so a report can be rebuilt without repeating them.
 
 Then look for a `[WARNING] Expected files not found` block at the end of `summary_metrics_report.txt`. It is expected for a test you skipped, and a problem otherwise.
 
@@ -233,7 +233,7 @@ Paths in this file are relative to the run folder, so run the command from there
 ./compare_runs.sh runs/<RUN_A> runs/<RUN_B>
 ```
 
-Use this command to test reproducibility, and do not compare the two manifests: reports contain timestamps and file paths that differ on every run. `compare_runs.sh` ignores VCF headers and compares the variant records and key metrics.
+Use this command to test reproducibility, and do not compare the two manifests: reports contain timestamps and file paths that differ on every run. `compare_runs.sh` ignores VCF headers and compares the variant records and key metrics. It takes the sample name from `run_metadata.txt`, and a file that cannot be read counts as a failure.
 
 If a comparison fails, look for the first cause in this order:
 

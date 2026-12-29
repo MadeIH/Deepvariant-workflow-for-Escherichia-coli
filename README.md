@@ -134,7 +134,7 @@ Start with `runs/<RUN_ID>/report/summary_metrics_report.txt`. The **[Interpretat
 │   ├── cli.sh                 # Command line validation
 │   ├── deepvariant.sh         # DeepVariant image, input mounts and container
 │   ├── paths.sh               # Path resolution
-│   ├── run_scope.sh           # Which tests a run included
+│   ├── run_metadata.sh        # Scope and settings of a run, written and read back
 │   └── steps.sh               # Step execution, failures and signals
 ├── .github/workflows/ci.yml   # ShellCheck, regression and unit tests
 ├── docs/
