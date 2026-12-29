@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# Regression tests for the pipeline scripts. They use small local fixtures and a
-# stub docker command, so no image, download or Docker daemon is needed.
+# Regression tests for the pipeline scripts. All inputs are generated in a
+# temporary directory and docker/curl are replaced by stubs, so no image,
+# download, Docker daemon or pipeline output is needed.
 #
 # Usage (inside the dv-ecoli-repro environment):
 #   ./tests/test_regressions.sh
@@ -21,11 +22,14 @@ fail() {
   return 1
 }
 
-# run_all.sh only needs `docker --version` before the DeepVariant steps.
-create_docker_stub() {
+# run_all.sh only needs `docker --version` before the DeepVariant steps. The
+# curl stub always fails, so a test can never reach the network.
+create_command_stubs() {
   mkdir -p "${WORK_DIR}/bin"
   printf '#!/bin/sh\necho "Docker stub"\n' > "${WORK_DIR}/bin/docker"
-  chmod +x "${WORK_DIR}/bin/docker"
+  printf '#!/bin/sh\necho "curl stub: network is disabled" >&2\nexit 1\n' \
+    > "${WORK_DIR}/bin/curl"
+  chmod +x "${WORK_DIR}/bin/docker" "${WORK_DIR}/bin/curl"
 }
 
 # --- Every script that is executed directly must be executable in Git ---------
@@ -38,15 +42,24 @@ test_scripts_are_executable_in_git() {
 
 # --- A failed step must be recorded once in run_metadata.txt ------------------
 test_failed_step_is_recorded() {
-  local runs_dir="${WORK_DIR}/runs" metadata rc=0
-  create_docker_stub
+  local runs_dir="${WORK_DIR}/runs" cache_dir="${WORK_DIR}/cache"
+  local ref_length=99999999 metadata rc=0
+  create_command_stubs
 
-  # A length beyond the end of the genome makes prepare_reference.sh fail.
-  PATH="${WORK_DIR}/bin:${PATH}" RUNS_DIR="${runs_dir}" SYN_REF_LENGTH=99999999 \
+  # A cached reference shorter than the requested length makes
+  # prepare_reference.sh fail without downloading anything.
+  mkdir -p "${cache_dir}"
+  printf '>stub\nACGTACGTAC\n' > "${cache_dir}/${SYN_REF_ACCESSION}.fasta"
+
+  PATH="${WORK_DIR}/bin:${PATH}" RUNS_DIR="${runs_dir}" \
+    SYN_CACHE_DIR="${cache_dir}" SYN_REF_LENGTH="${ref_length}" \
     "${REPO_DIR}/run_all.sh" --run-id failing --skip-sra >/dev/null 2>&1 || rc=$?
   metadata="${runs_dir}/failing/run_metadata.txt"
 
   [[ "${rc}" -ne 0 ]] || fail "run_all.sh returned 0 after a failed step" || return 1
+  grep -q "Expected ${ref_length} bp" \
+    "${runs_dir}/failing/logs/01_syn_prepare_reference.log" \
+    || fail "the step did not fail for the expected reason" || return 1
   [[ "$(grep -c '^STATUS' "${metadata}")" -eq 1 ]] \
     || fail "expected exactly one STATUS line in run_metadata.txt" || return 1
   grep -q "FAILED (step=01_syn_prepare_reference, exit_code=${rc})" "${metadata}" \
@@ -55,23 +68,24 @@ test_failed_step_is_recorded() {
 
 # --- Duplicate marking must not change the BAM name that later steps read -----
 test_markdup_keeps_bam_name() {
-  local reads_dir="${WORK_DIR}/reads" out_dir="${WORK_DIR}/markdup" mate
-  mkdir -p "${reads_dir}"
-  for mate in 1 2; do
-    cp "${REPO_DIR}/synthetic_test/wgsim/reads_R${mate}.fastq.gz" \
-      "${reads_dir}/sample_${mate}.clean.fastq.gz"
-  done
-  cp "${REPO_DIR}"/synthetic_test/input/ecoli_100kb_ref.fasta* "${WORK_DIR}/"
+  local fixture_dir="${WORK_DIR}/markdup" out_dir="${WORK_DIR}/markdup/out"
+  local bam duplicates
+  mkdir -p "${fixture_dir}"
+  python3 "${REPO_DIR}/tests/fixtures/generate_fixtures.py" "${fixture_dir}" \
+    || fail "could not generate the alignment fixture" || return 1
 
   bash "${REPO_DIR}/sra_test/scripts/align_sra.sh" \
-    --ref "${WORK_DIR}/ecoli_100kb_ref.fasta" --reads-dir "${reads_dir}" \
+    --ref "${fixture_dir}/reference.fasta" --reads-dir "${fixture_dir}" \
     --out-dir "${out_dir}" --sra-id sample --markdup yes >/dev/null 2>&1 \
     || fail "align_sra.sh --markdup yes failed" || return 1
 
-  [[ -s "${out_dir}/sample.sorted.bam" && -s "${out_dir}/sample.sorted.flagstat.txt" ]] \
+  bam="${out_dir}/sample.sorted.bam"
+  [[ -s "${bam}" && -s "${out_dir}/sample.sorted.flagstat.txt" ]] \
     || fail "missing sample.sorted.bam or its flagstat" || return 1
-  grep -q 'samtools markdup' < <(samtools view -H "${out_dir}/sample.sorted.bam") \
-    || fail "BAM was not processed by samtools markdup"
+  # The fixture holds one duplicated pair, so two reads must carry flag 0x400.
+  duplicates="$(samtools view -c -f 1024 "${bam}")"
+  [[ "${duplicates}" -eq 2 ]] \
+    || fail "expected 2 reads marked as duplicates, found ${duplicates}"
 }
 
 # --- The same indel written at two positions must count as shared -------------
