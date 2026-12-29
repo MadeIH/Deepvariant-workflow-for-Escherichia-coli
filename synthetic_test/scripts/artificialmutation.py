@@ -9,9 +9,11 @@ Generates:
 """
 
 import argparse
+import os
 import random
 import sys
-from datetime import datetime
+from datetime import datetime, timezone
+from typing import TypedDict
 
 TRANSITIONS = {"A": "G", "G": "A", "C": "T", "T": "C"}
 TRANSVERSIONS = {
@@ -22,10 +24,27 @@ TRANSVERSIONS = {
 }
 VALID_BASES = {"A", "C", "G", "T"}
 
+# Path accepted by open().
+StrPath = str | os.PathLike[str]
 
-def read_fasta(path):
-    records = []
-    name, chunks = None, []
+
+class Variant(TypedDict):
+    """One injected variant. pos0 is 0-based; ref and alt follow VCF rules."""
+
+    contig: str
+    pos0: int
+    vtype: str
+    subtype: str
+    ref: str
+    alt: str
+    clustered: bool
+    hp: int
+
+
+def read_fasta(path: StrPath) -> list[tuple[str, str]]:
+    records: list[tuple[str, str]] = []
+    name: str | None = None
+    chunks: list[str] = []
     with open(path, "r") as fh:
         for line in fh:
             line = line.strip()
@@ -43,7 +62,7 @@ def read_fasta(path):
     return records
 
 
-def write_fasta(path, records, width=70):
+def write_fasta(path: StrPath, records: list[tuple[str, str]], width: int = 70) -> None:
     with open(path, "w") as fh:
         for name, seq in records:
             fh.write(f">{name}\n")
@@ -51,7 +70,7 @@ def write_fasta(path, records, width=70):
                 fh.write(seq[i : i + width] + "\n")
 
 
-def max_homopolymer_run(window):
+def max_homopolymer_run(window: str) -> int:
     if not window:
         return 0
     max_run = cur_run = 1
@@ -65,7 +84,14 @@ def max_homopolymer_run(window):
     return max_run
 
 
-def local_homopolymer_len(seq, start, end, alt=None, span_end=None, pad=6):
+def local_homopolymer_len(
+    seq: str,
+    start: int,
+    end: int,
+    alt: str | None = None,
+    span_end: int | None = None,
+    pad: int = 6,
+) -> int:
     ref_right = min(len(seq), (span_end + 1 if span_end is not None else end) + pad)
     left = max(0, start - pad)
     ref_hp = max_homopolymer_run(seq[left:ref_right])
@@ -76,7 +102,7 @@ def local_homopolymer_len(seq, start, end, alt=None, span_end=None, pad=6):
     return max(ref_hp, max_homopolymer_run(mut_window))
 
 
-def left_normalize(seq, pos0, ref, alt):
+def left_normalize(seq: str, pos0: int, ref: str, alt: str) -> tuple[int, str, str]:
     """Left-align and trim a variant (Tan et al. 2015 / bcftools norm)."""
     while ref[-1] == alt[-1]:
         if len(ref) > 1 and len(alt) > 1:
@@ -96,7 +122,7 @@ def left_normalize(seq, pos0, ref, alt):
     return pos0, ref, alt
 
 
-def indel_repeat_span(seq, norm_pos, ref, alt):
+def indel_repeat_span(seq: str, norm_pos: int, ref: str, alt: str) -> tuple[int, int]:
     """Return inclusive 0-based (span_lo, span_hi) of the equivalent indel repeat tract."""
     seq_len = len(seq)
     if len(ref) > len(alt):
@@ -117,14 +143,14 @@ def indel_repeat_span(seq, norm_pos, ref, alt):
     return norm_pos, norm_pos + len(ref) - 1
 
 
-def sample_snp(ref_base, titv, rng):
+def sample_snp(ref_base: str, titv: float, rng: random.Random) -> tuple[str, str]:
     p_ti = titv / (titv + 1.0)
     if rng.random() < p_ti:
         return TRANSITIONS[ref_base], "TI"
     return rng.choice(TRANSVERSIONS[ref_base]), "TV"
 
 
-def sample_indel_len(max_len, rng):
+def sample_indel_len(max_len: int, rng: random.Random) -> int:
     """Realistic length distribution skewed toward short indels (1-5 bp) with tail up to max_len."""
     if max_len < 1:
         raise ValueError("max_indel_len must be >= 1")
@@ -139,7 +165,7 @@ def sample_indel_len(max_len, rng):
     return rng.randint(lo, hi)
 
 
-def random_seq_by_gc(length, gc_frac, rng):
+def random_seq_by_gc(length: int, gc_frac: float, rng: random.Random) -> str:
     at_prob = (1.0 - gc_frac) / 2.0
     gc_prob = gc_frac / 2.0
     bases = ["A", "T", "G", "C"]
@@ -147,11 +173,35 @@ def random_seq_by_gc(length, gc_frac, rng):
     return "".join(rng.choices(bases, weights=weights, k=length))
 
 
-def is_free(blocked, lo, hi):
+def is_free(blocked: set[int], lo: int, hi: int) -> bool:
     return all(p not in blocked for p in range(lo, hi + 1))
 
 
-def mutate_contig(contig, seq, args, rng):
+def apply_variants(contig: str, seq: str, variants: list[Variant]) -> str:
+    """Return seq with the variants applied. They must be sorted by position.
+
+    The checks raise instead of using assert, which python -O removes: a wrong
+    mutant genome would invalidate the benchmark without any sign.
+    """
+    chunks: list[str] = []
+    cur = 0
+    for v in variants:
+        p = v["pos0"]
+        ref_len = len(v["ref"])
+        if p < cur:
+            raise RuntimeError(f"Overlapping variants at {contig}:{p}")
+        if seq[p : p + ref_len] != v["ref"]:
+            raise RuntimeError(f"REF allele does not match the sequence at {contig}:{p}")
+        chunks.append(seq[cur:p])
+        chunks.append(v["alt"])
+        cur = p + ref_len
+    chunks.append(seq[cur:])
+    return "".join(chunks)
+
+
+def mutate_contig(
+    contig: str, seq: str, args: argparse.Namespace, rng: random.Random
+) -> tuple[str, list[Variant]]:
     seq_len = len(seq)
     margin = min(args.margin, seq_len // 10)
     if seq_len < 2 * margin + 100:
@@ -173,8 +223,8 @@ def mutate_contig(contig, seq, args, rng):
     else:
         n_snps, n_ins, n_del = total_target, 0, 0
 
-    blocked = set()
-    variants = []
+    blocked: set[int] = set()
+    variants: list[Variant] = []
 
     # 1. Insert deletions and insertions first (left-normalized, blocking repeat tract)
     indel_max_pos = seq_len - margin - args.max_indel_len - 2
@@ -273,7 +323,7 @@ def mutate_contig(contig, seq, args, rng):
         alt_base, subtype = sample_snp(ref_base, args.titv, rng)
         hp = local_homopolymer_len(seq, pos, pos + 1, alt=alt_base)
         blocked.update(range(pos - 1, pos + 2))
-        parent_var = {
+        parent_var: Variant = {
             "contig": contig,
             "pos0": pos,
             "vtype": "SNP",
@@ -330,23 +380,16 @@ def mutate_contig(contig, seq, args, rng):
 
     # 3. Apply all edits in a single linear pass (sorted by ascending position)
     variants.sort(key=lambda v: v["pos0"])
-    chunks = []
-    cur = 0
-    for v in variants:
-        p = v["pos0"]
-        ref_len = len(v["ref"])
-        assert p >= cur, f"Overlapping variants at {contig}:{p}"
-        assert seq[p : p + ref_len] == v["ref"]
-        chunks.append(seq[cur:p])
-        chunks.append(v["alt"])
-        cur = p + ref_len
-    chunks.append(seq[cur:])
-
-    return "".join(chunks), variants
+    return apply_variants(contig, seq, variants), variants
 
 
-def write_vcf(path, contigs, all_variants, genotype="1"):
-    today = datetime.now().strftime("%Y%m%d")
+def write_vcf(
+    path: StrPath,
+    contigs: list[tuple[str, int]],
+    all_variants: list[Variant],
+    genotype: str = "1",
+) -> None:
+    today = datetime.now(timezone.utc).strftime("%Y%m%d")
     gt_desc = (
         "Known truth haploid genotype"
         if genotype == "1"
@@ -380,7 +423,7 @@ def write_vcf(path, contigs, all_variants, genotype="1"):
             )
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(
         description="Inject realistic SNPs (and optional indels) into a bacterial genome."
     )
@@ -437,9 +480,9 @@ def main():
     if not records:
         sys.exit("ERROR: No sequences found in FASTA file.")
 
-    mut_records = []
-    contigs_meta = []
-    all_variants = []
+    mut_records: list[tuple[str, str]] = []
+    contigs_meta: list[tuple[str, int]] = []
+    all_variants: list[Variant] = []
 
     for name, seq in records:
         contigs_meta.append((name, len(seq)))

@@ -14,6 +14,9 @@ synthetic_test/input/*
 sra_test/input/*
 !sra_test/input/ecoli_REL606.fasta
 
+# Written when the unit tests import a script
+__pycache__/
+
 # Lock and scratch files of the shared download cache
 .cache.lock
 .scratch.*/
