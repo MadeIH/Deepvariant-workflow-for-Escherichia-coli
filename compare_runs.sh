@@ -6,7 +6,12 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=config.sh
 source "${SCRIPT_DIR}/config.sh"
 
-require_tools bcftools diff jq
+require_tools bcftools diff jq mktemp
+
+# Private directory (mode 0700) for diff output: no predictable path in /tmp,
+# and no collision between concurrent comparisons.
+TMP_DIR="$(mktemp -d)"
+trap 'rm -rf "${TMP_DIR}"' EXIT
 
 usage() {
   cat <<EOF
@@ -28,14 +33,12 @@ compare_vcf_pair() {
   local n_a n_b
   n_a="$(bcftools view -H "${vcf_a}" | wc -l)"
   n_b="$(bcftools view -H "${vcf_b}" | wc -l)"
-  if diff -u <(bcftools view -H "${vcf_a}") <(bcftools view -H "${vcf_b}") >/tmp/compare_vcf.diff; then
+  if diff -u <(bcftools view -H "${vcf_a}") <(bcftools view -H "${vcf_b}") >"${TMP_DIR}/vcf.diff"; then
     echo "[PASS] ${label}: IDENTICAL (${n_a} variant records, headers ignored)"
-    rm -f /tmp/compare_vcf.diff
     return 0
   else
     echo "[FAIL] ${label}: DIFFERS (A=${n_a} records, B=${n_b} records)"
-    head -n 40 /tmp/compare_vcf.diff
-    rm -f /tmp/compare_vcf.diff
+    head -n 40 "${TMP_DIR}/vcf.diff"
     return 1
   fi
 }
@@ -46,14 +49,12 @@ compare_text_pair() {
     echo "[FAIL] ${label}: missing file(s): ${file_a} | ${file_b}"
     return 1
   fi
-  if diff -u "${file_a}" "${file_b}" >/tmp/compare_txt.diff; then
+  if diff -u "${file_a}" "${file_b}" >"${TMP_DIR}/txt.diff"; then
     echo "[PASS] ${label}: IDENTICAL"
-    rm -f /tmp/compare_txt.diff
     return 0
   else
     echo "[FAIL] ${label}: DIFFERS"
-    head -n 40 /tmp/compare_txt.diff
-    rm -f /tmp/compare_txt.diff
+    head -n 40 "${TMP_DIR}/txt.diff"
     return 1
   fi
 }
@@ -126,14 +127,13 @@ if [[ -f "${FP_A}" && -f "${FP_B}" ]]; then
   if diff -u \
     <(jq '{before: .summary.before_filtering, after: .summary.after_filtering, filt: .filtering_result}' "${FP_A}") \
     <(jq '{before: .summary.before_filtering, after: .summary.after_filtering, filt: .filtering_result}' "${FP_B}") \
-    >/tmp/compare_fp.diff; then
+    >"${TMP_DIR}/fp.diff"; then
     echo "[PASS] Test 2 fastp QC metrics: IDENTICAL"
   else
     echo "[FAIL] Test 2 fastp QC metrics: DIFFERS"
-    head -n 30 /tmp/compare_fp.diff
+    head -n 30 "${TMP_DIR}/fp.diff"
     FAILURES=$((FAILURES + 1))
   fi
-  rm -f /tmp/compare_fp.diff
 else
   echo "[FAIL] Test 2 fastp JSON missing"
   FAILURES=$((FAILURES + 1))

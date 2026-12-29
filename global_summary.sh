@@ -70,6 +70,10 @@ SYN_TRUTH_RAW="${SYN_DIR}/induced/truth.raw.vcf"
 
 # --- Test 2 paths (unified BAM in SRA_OUT_DIR) --------------------------------
 SRA_REF="${SRA_IN_DIR}/${SRA_REF_NAME}"
+# Prefer the reference copy that the run actually used.
+if [[ -n "${RUN_DIR}" && -f "${RUN_DIR}/sra_test/input/${SRA_REF_NAME}" ]]; then
+  SRA_REF="${RUN_DIR}/sra_test/input/${SRA_REF_NAME}"
+fi
 SRA_BAM="${SRA_OUT_DIR}/${SRA_ID}.sorted.bam"
 SRA_FLAGSTAT="${SRA_OUT_DIR}/${SRA_ID}.sorted.flagstat.txt"
 SRA_FASTP_HTML="${SRA_FASTP_DIR}/fastp.html"

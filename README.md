@@ -53,13 +53,14 @@ flowchart TD
 - **Pinned software.** `environment.yml` fixes the version of every analysis tool. `config.sh` pins the DeepVariant image by SHA256 digest, so a moved tag cannot change the caller.
 - **Controlled sources of variation.** Mutation and read simulation use seed `42`, `fastp` runs on one thread to keep read order stable, `bwa mem` uses a fixed batch size (`-K 100000000`), and FASTQ files are compressed without timestamps (`gzip -n`).
 - **Contained execution.** DeepVariant runs as the calling user (`--user "$(id -u):$(id -g)"`) instead of root. Reference and BAM mounts are read-only (`:ro`), and `MPLCONFIGDIR=/tmp` keeps Matplotlib from needing a writable home directory.
-- **Isolated runs.** Each execution gets its own `runs/<RUN_ID>/` folder. The pipeline refuses to reuse an existing one.
+- **Isolated runs.** Each execution gets its own `runs/<RUN_ID>/` folder, created atomically, with a private copy of the reference genome. The pipeline refuses to reuse an existing folder.
+- **Safe shared cache.** Downloads and indexing are serialized with `flock`, and files are renamed into place only when complete, so parallel runs can share one cache.
 - **Audit trail.** Every run stores its tool versions and parameters (`run_metadata.txt`), the commands of each step (`commands.log`), input hashes (`checksums_inputs.sha256`) and report hashes (`report/MANIFEST.sha256`).
 - **A testable reproducibility claim.** `compare_runs.sh` diffs variant records and key metrics between two runs, and exits non-zero if anything differs.
 
 ## Quick start
 
-**Requirements:** Linux x86-64, Conda (or Mamba), and Docker usable without `sudo`. The DeepVariant image is a download of about 2 GB.
+**Requirements:** Linux x86-64, Conda (or Mamba), Docker usable without `sudo`, and `flock` (part of `util-linux`). The DeepVariant image is a download of about 2 GB.
 
 ### 1. Set up
 
@@ -121,6 +122,8 @@ Start with `runs/<RUN_ID>/report/summary_metrics_report.txt`. The **[Interpretat
 ├── run_all.sh                 # Runs every step into runs/<RUN_ID>/
 ├── global_summary.sh          # Builds the consolidated report
 ├── compare_runs.sh            # Checks two runs for identical results
+├── lib/
+│   └── cache.sh               # Locking and atomic installation of cached files
 ├── .github/workflows/ci.yml   # ShellCheck and regression tests
 ├── docs/
 │   └── GUIDE.md
@@ -133,8 +136,9 @@ Start with `runs/<RUN_ID>/report/summary_metrics_report.txt`. The **[Interpretat
 │   ├── scripts/               # Test 2 steps
 │   └── input/                 # REL606 reference; SRA reads are cached here
 ├── tests/
-│   ├── fixtures/              # Generator for the test inputs
-│   └── test_regressions.sh    # Fast script tests; no Docker image needed
+│   ├── test_regressions.sh    # Fast script tests; no Docker image needed
+│   ├── cases/                 # Test functions, grouped by topic
+│   └── fixtures/              # Generator for the test inputs
 └── runs/<RUN_ID>/             # Created at run time, not part of the repository
     ├── run_metadata.txt
     ├── commands.log
