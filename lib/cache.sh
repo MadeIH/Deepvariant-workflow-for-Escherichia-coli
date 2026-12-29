@@ -110,10 +110,15 @@ copy_reference() {
   done
 }
 
-# Download an NCBI nucleotide record in FASTA format to <dest>.
+# Download an NCBI nucleotide record in FASTA format to <dest>. NCBI often
+# answers with a temporary error under load, so failures are retried. A server
+# that sends nothing for a minute counts as a failure: other runs may be waiting
+# for the cache lock.
 fetch_ncbi_fasta() {
   local accession="$1" dest="$2"
   curl -fsSL \
+    --retry 4 --retry-all-errors \
+    --connect-timeout 30 --speed-limit 1 --speed-time 60 \
     "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=nuccore&id=${accession}&rettype=fasta&retmode=text" \
     -o "${dest}"
   if [[ ! -s "${dest}" || "$(head -c 1 "${dest}")" != ">" ]]; then

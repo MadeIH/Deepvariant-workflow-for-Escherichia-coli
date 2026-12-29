@@ -215,6 +215,38 @@ test_complete_read_only_cache_is_enough() {
   grep -q 'read-only' "${WORK_DIR}/log" || fail "no explanation: $(tail -n 1 "${WORK_DIR}/log")"
 }
 
+# A local server that fails once, as NCBI does under load, then answers.
+test_download_is_retried_after_a_server_error() {
+  local server port
+  create_sra_stubs
+  cat > "${WORK_DIR}/server.py" <<'EOF'
+import http.server, pathlib, sys
+fasta, port_file = map(pathlib.Path, sys.argv[1:])
+class Handler(http.server.BaseHTTPRequestHandler):
+    requests = 0
+    def do_GET(self):
+        Handler.requests += 1
+        self.send_response(503 if Handler.requests == 1 else 200)
+        self.end_headers()
+        self.wfile.write(b"busy" if Handler.requests == 1 else fasta.read_bytes())
+    def log_message(self, *args): pass
+server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+port_file.write_text(str(server.server_port))
+server.serve_forever()
+EOF
+  python3 "${WORK_DIR}/server.py" "${WORK_DIR}/fixture/reference.fasta" "${WORK_DIR}/port" &
+  server=$!
+  port="$(wait_for_stub "${WORK_DIR}/port")" || fail "the server did not start" || return 1
+  cat > "${WORK_DIR}/bin/curl" <<EOF
+#!/bin/bash
+exec env no_proxy='*' $(command -v curl) "\${@/#https:\/\/*/http://127.0.0.1:${port}/}"
+EOF
+  run_download "${WORK_DIR}/cache" >"${WORK_DIR}/log" 2>&1 || true
+  kill "${server}"
+  cmp -s "${WORK_DIR}/cache/${SRA_REF_NAME}" "${WORK_DIR}/fixture/reference.fasta" \
+    || fail "gave up: $(grep -m1 curl "${WORK_DIR}/log")"
+}
+
 # Caches made before the indexes were stamped cannot be checked, so the copy
 # that a run works with gets indexes of its own.
 test_unstamped_read_only_cache_gives_correct_indexes() {
