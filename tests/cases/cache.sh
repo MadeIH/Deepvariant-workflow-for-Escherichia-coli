@@ -153,3 +153,81 @@ test_trimmed_contig_is_named_after_its_accession() {
   [[ "$(cut -f 1 "${WORK_DIR}/out/${SYN_REF_NAME}.fai")" == "OTHER.1" ]] \
     || fail "contig: $(cut -f 1 "${WORK_DIR}/out/${SYN_REF_NAME}.fai")"
 }
+
+# Replace one base, which keeps the length and every file name.
+change_one_base() {
+  sed -i '2s/^A/C/; t; 2s/^[CGT]/A/' "$1"
+}
+
+# Indexes left behind by an older FASTA must be rebuilt, by the download step
+# and by the alignment step.
+test_indexes_of_an_older_fasta_are_rebuilt() {
+  local cache="${WORK_DIR}/cache" fresh="${WORK_DIR}/fresh" ref step
+  ref="${cache}/${SRA_REF_NAME}"
+  create_sra_stubs
+  mkdir -p "${fresh}" "${WORK_DIR}/reads"
+  python3 "${REPO_DIR}/tests/fixtures/generate_fixtures.py" "${WORK_DIR}/reads" --sample sample
+  run_download "${cache}" >/dev/null 2>&1 || fail "initial download failed" || return 1
+  for step in download align; do
+    change_one_base "${ref}"
+    if [[ "${step}" == "download" ]]; then
+      run_download "${cache}" >/dev/null 2>&1 || fail "second download failed" || return 1
+    else
+      "${REPO_DIR}/sra_test/scripts/align_sra.sh" --ref "${ref}" --sra-id sample \
+        --reads-dir "${WORK_DIR}/reads" --out-dir "${WORK_DIR}/out" >/dev/null 2>&1 \
+        || fail "alignment failed" || return 1
+    fi
+    bwa index -p "${fresh}/ref" "${ref}" >/dev/null 2>&1
+    cmp -s "${ref}.pac" "${fresh}/ref.pac" \
+      || fail "${step}: used the indexes of the older FASTA" || return 1
+  done
+}
+
+# Run a command while <folder> cannot be written. Permissions do not stop root,
+# so root gets a read-only mount in a private namespace.
+with_read_only_folder() {
+  local folder="$1" rc=0
+  shift
+  if [[ "$(id -u)" -eq 0 ]]; then
+    # shellcheck disable=SC2016
+    unshare --mount bash -c \
+      'mount --bind "$0" "$0" && mount -o remount,bind,ro "$0" && "$@"' "${folder}" "$@"
+  else
+    chmod a-w "${folder}"
+    "$@" || rc=$?
+    chmod u+w "${folder}"
+    return "${rc}"
+  fi
+}
+
+test_complete_read_only_cache_is_enough() {
+  local cache="${WORK_DIR}/cache" download=(
+    env PATH="${WORK_DIR}/bin:${PATH}" "${REPO_DIR}/sra_test/scripts/download_sra.sh"
+    --out-dir "${WORK_DIR}/cache" --sra-id sample)
+  create_sra_stubs
+  run_download "${cache}" >/dev/null 2>&1 || fail "initial download failed" || return 1
+  with_read_only_folder "${cache}" "${download[@]}" --ref-copy-dir "${WORK_DIR}/copy" \
+    >"${WORK_DIR}/log" 2>&1 || fail "$(tail -n 1 "${WORK_DIR}/log")" || return 1
+  assert_reference_complete "${WORK_DIR}/copy/${SRA_REF_NAME}" || return 1
+
+  ! with_read_only_folder "${cache}" "${download[@]}" --force-download \
+    >"${WORK_DIR}/log" 2>&1 || fail "claimed to update a read-only cache" || return 1
+  grep -q 'read-only' "${WORK_DIR}/log" || fail "no explanation: $(tail -n 1 "${WORK_DIR}/log")"
+}
+
+# Caches made before the indexes were stamped cannot be checked, so the copy
+# that a run works with gets indexes of its own.
+test_unstamped_read_only_cache_gives_correct_indexes() {
+  local cache="${WORK_DIR}/cache" copy="${WORK_DIR}/copy"
+  create_sra_stubs
+  run_download "${cache}" >/dev/null 2>&1 || fail "initial download failed" || return 1
+  rm "${cache}/${SRA_REF_NAME}.indexed.sha256"
+  change_one_base "${cache}/${SRA_REF_NAME}"
+  with_read_only_folder "${cache}" env PATH="${WORK_DIR}/bin:${PATH}" \
+    "${REPO_DIR}/sra_test/scripts/download_sra.sh" --out-dir "${cache}" --sra-id sample \
+    --ref-copy-dir "${copy}" >"${WORK_DIR}/log" 2>&1 \
+    || fail "$(tail -n 1 "${WORK_DIR}/log")" || return 1
+  bwa index -p "${WORK_DIR}/fresh" "${copy}/${SRA_REF_NAME}" >/dev/null 2>&1
+  cmp -s "${copy}/${SRA_REF_NAME}.pac" "${WORK_DIR}/fresh.pac" \
+    || fail "the run got the indexes of an older FASTA"
+}

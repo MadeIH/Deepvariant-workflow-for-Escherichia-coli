@@ -47,7 +47,7 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-require_tools bwa samtools flock
+require_tools bwa samtools flock sha256sum
 
 TRIM_R1="${READS_DIR}/${ACCESSION}_1.clean.fastq.gz"
 TRIM_R2="${READS_DIR}/${ACCESSION}_2.clean.fastq.gz"
@@ -66,7 +66,7 @@ mkdir -p "${OUT_DIR}"
 OUT_BAM="${OUT_DIR}/${ACCESSION}.sorted.bam"
 FLAGSTAT_TXT="${OUT_BAM%.bam}.flagstat.txt"
 
-if ! reference_indexes_complete "${REF_FASTA}"; then
+if ! reference_indexes_current "${REF_FASTA}"; then
   with_cache_lock "$(dirname "${REF_FASTA}")" ensure_reference_indexes "${REF_FASTA}"
 fi
 

@@ -42,7 +42,7 @@ done
 
 OUT_DIR="${OUT_DIR:-${READS_DIR}}"
 
-require_tools bwa samtools flock
+require_tools bwa samtools flock sha256sum
 
 READ1="${READS_DIR}/reads_R1.fastq.gz"
 READ2="${READS_DIR}/reads_R2.fastq.gz"
@@ -59,7 +59,7 @@ done
 
 mkdir -p "${OUT_DIR}"
 
-if ! reference_indexes_complete "${REF_FASTA}"; then
+if ! reference_indexes_current "${REF_FASTA}"; then
   with_cache_lock "$(dirname "${REF_FASTA}")" ensure_reference_indexes "${REF_FASTA}"
 fi
 

@@ -44,7 +44,7 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-require_tools curl samtools bwa prefetch fasterq-dump gzip flock
+require_tools curl samtools bwa prefetch fasterq-dump gzip flock sha256sum
 
 mkdir -p "${OUT_DIR}"
 OUT_DIR="$(abs_path "${OUT_DIR}")"
@@ -53,7 +53,7 @@ REF_FASTA="${OUT_DIR}/${SRA_REF_NAME}"
 RAW_R1="${OUT_DIR}/${ACCESSION}_1.fastq.gz"
 RAW_R2="${OUT_DIR}/${ACCESSION}_2.fastq.gz"
 
-# --- 1. Reference genome (CP000819.1) -----------------------------------------
+# --- 1. Reference genome ------------------------------------------------------
 prepare_reference_cache() {
   if [[ -s "${REF_FASTA}" && "${FORCE_DOWNLOAD}" != "yes" ]]; then
     echo "Reusing cached reference: ${REF_FASTA}"
@@ -61,6 +61,7 @@ prepare_reference_cache() {
     return 0
   fi
 
+  require_writable_cache "${REF_FASTA}"
   echo "Downloading reference ${SRA_REF_ACCESSION} from NCBI E-utilities -> ${REF_FASTA}"
   local staged="${CACHE_SCRATCH}/${SRA_REF_NAME}"
   fetch_ncbi_fasta "${SRA_REF_ACCESSION}" "${staged}"
@@ -76,6 +77,7 @@ prepare_reads_cache() {
     return 0
   fi
 
+  require_writable_cache "${RAW_R1}"
   echo "Downloading SRA accession ${ACCESSION} via prefetch + fasterq-dump..."
   # Everything, the .sra container included, stays in the scratch directory.
   prefetch "${ACCESSION}" --output-directory "${CACHE_SCRATCH}"
