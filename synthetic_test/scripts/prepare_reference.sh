@@ -36,10 +36,10 @@ EOF
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --full-fasta)     FULL_FASTA="$2"; shift 2 ;;
-    --cache-dir)      CACHE_DIR="$2"; shift 2 ;;
-    --out-dir)        OUT_DIR="$2"; shift 2 ;;
-    --length)         TRIM_LEN="$2"; shift 2 ;;
+    --full-fasta)     require_option_value "$@"; FULL_FASTA="$2"; shift 2 ;;
+    --cache-dir)      require_option_value "$@"; CACHE_DIR="$2"; shift 2 ;;
+    --out-dir)        require_option_value "$@"; OUT_DIR="$2"; shift 2 ;;
+    --length)         require_option_value "$@"; TRIM_LEN="$2"; shift 2 ;;
     --force-download) FORCE_DOWNLOAD="yes"; shift ;;
     -h|--help)        usage; exit 0 ;;
     *) echo "ERROR: Unknown option: $1" >&2; usage >&2; exit 1 ;;

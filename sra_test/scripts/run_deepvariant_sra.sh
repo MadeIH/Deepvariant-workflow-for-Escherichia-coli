@@ -32,16 +32,16 @@ EOF
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --ref)     REF_FASTA="$2"; shift 2 ;;
-    --bam)     BAM_FILE="$2"; shift 2 ;;
-    --out-dir) OUT_DIR="$2"; shift 2 ;;
-    --sra-id)  ACCESSION="$2"; shift 2 ;;
+    --ref)     require_option_value "$@"; REF_FASTA="$2"; shift 2 ;;
+    --bam)     require_option_value "$@"; BAM_FILE="$2"; shift 2 ;;
+    --out-dir) require_option_value "$@"; OUT_DIR="$2"; shift 2 ;;
+    --sra-id)  require_option_value "$@"; ACCESSION="$2"; shift 2 ;;
     -h|--help) usage; exit 0 ;;
     *) echo "ERROR: Unknown option: $1" >&2; usage >&2; exit 1 ;;
   esac
 done
 
-require_tools docker
+require_tools docker realpath
 
 BAM_FILE="${BAM_FILE:-${OUT_DIR}/${ACCESSION}.sorted.bam}"
 
@@ -63,9 +63,7 @@ REF_ABS="$(abs_path "${REF_FASTA}")"
 BAM_ABS="$(abs_path "${BAM_FILE}")"
 OUT_ABS="$(abs_path "${OUT_DIR}")"
 
-REF_DIR="$(dirname "${REF_ABS}")"
 REF_BASE="$(basename "${REF_ABS}")"
-BAM_DIR="$(dirname "${BAM_ABS}")"
 BAM_BASE="$(basename "${BAM_ABS}")"
 
 CONTIGS="$(cut -f1 "${REF_ABS}.fai" | paste -sd "," -)"
@@ -77,11 +75,12 @@ echo "Haploid contigs   : ${CONTIGS}"
 echo "CPU shards        : ${DV_SHARDS}"
 echo "Output directory  : ${OUT_ABS}"
 
+set_deepvariant_input_mounts "${REF_ABS}" "${BAM_ABS}"
+
 docker run --rm \
   --user "$(id -u):$(id -g)" \
   -e MPLCONFIGDIR=/tmp \
-  -v "${REF_DIR}:/ref:ro" \
-  -v "${BAM_DIR}:/bam:ro" \
+  "${DOCKER_MOUNTS[@]}" \
   -v "${OUT_ABS}:/output" \
   "${DEEPVARIANT_IMAGE}" \
   /opt/deepvariant/bin/run_deepvariant \
