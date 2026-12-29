@@ -4,12 +4,12 @@
 # ==============================================================================
 # Edit values in this file — or override any variable via environment variables —
 # to adapt paths, accessions, thread caps, or parameters to another machine.
-# All default paths are resolved relative to PROJECT_DIR (no hardcoded user paths).
+# All default paths are resolved relative to this file (no hardcoded user paths).
 # ==============================================================================
 
-# Resolve project root from this file's location unless explicitly overridden
-CONFIG_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PROJECT_DIR="${PROJECT_DIR:-${CONFIG_DIR}}"
+# The scripts live here, so this is not a setting. To move the data, override the
+# folders below.
+PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # --- User-modifiable base directories (relative to PROJECT_DIR by default) ----
 SYN_BASE_DIR="${SYN_BASE_DIR:-${PROJECT_DIR}/synthetic_test}"
@@ -70,7 +70,6 @@ WGSIM_ERROR_RATE="${WGSIM_ERROR_RATE:-0.002}"
 SRA_ID="${SRA_ID:-SRR2584863}"
 SRA_REF_ACCESSION="${SRA_REF_ACCESSION:-CP000819.1}"
 SRA_REF_NAME="${SRA_REF_NAME:-ecoli_REL606.fasta}"
-SRA_REF_DESC="${SRA_REF_DESC:-CP000819.1 Escherichia coli B str. REL606}"
 SRA_MARKDUP="${SRA_MARKDUP:-no}"
 
 # Pinned fastp QC parameters
@@ -86,13 +85,13 @@ BCFTOOLS_MIN_QUAL="${BCFTOOLS_MIN_QUAL:-20}"
 
 # --- Shared helper functions --------------------------------------------------
 # shellcheck source=lib/cache.sh
-source "${CONFIG_DIR}/lib/cache.sh"
+source "${PROJECT_DIR}/lib/cache.sh"
 # shellcheck source=lib/cli.sh
-source "${CONFIG_DIR}/lib/cli.sh"
+source "${PROJECT_DIR}/lib/cli.sh"
 # shellcheck source=lib/deepvariant.sh
-source "${CONFIG_DIR}/lib/deepvariant.sh"
+source "${PROJECT_DIR}/lib/deepvariant.sh"
 # shellcheck source=lib/paths.sh
-source "${CONFIG_DIR}/lib/paths.sh"
+source "${PROJECT_DIR}/lib/paths.sh"
 
 require_tools() {
   local missing=0 tool
@@ -109,5 +108,6 @@ require_tools() {
 }
 
 # --- Values that may come from the environment --------------------------------
-# SRA_ID names files, so it follows the same rule as the --sra-id option.
+# These name files, so they follow the same rule as the --sra-id option.
 require_plain_name "SRA_ID" "${SRA_ID}"
+require_plain_name "SYN_RUN_NAME" "${SYN_RUN_NAME}"

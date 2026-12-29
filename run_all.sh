@@ -10,8 +10,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/config.sh"
 # shellcheck source=lib/checksums.sh
 source "${SCRIPT_DIR}/lib/checksums.sh"
-# shellcheck source=lib/run_scope.sh
-source "${SCRIPT_DIR}/lib/run_scope.sh"
+# shellcheck source=lib/run_metadata.sh
+source "${SCRIPT_DIR}/lib/run_metadata.sh"
 # shellcheck source=lib/steps.sh
 source "${SCRIPT_DIR}/lib/steps.sh"
 
@@ -112,16 +112,9 @@ CHECKSUMS_FILE="${RUN_DIR}/checksums_inputs.sha256"
   echo "docker          : $(docker --version)"
   echo "deepvariant_ref : ${DEEPVARIANT_IMAGE}"
   echo ""
-  echo "--- Pinned Parameters & Seeds ---"
   format_run_scope "${SKIP_SYNTHETIC}" "${SKIP_SRA}"
-  echo "THREADS         : ${THREADS} (MAX_THREADS=${MAX_THREADS})"
-  echo "DV_SHARDS       : ${DV_SHARDS}"
-  echo "FASTP_THREADS   : ${FASTP_THREADS}"
-  echo "BWA_BATCH_BASES : ${BWA_BATCH_BASES}"
-  echo "MUT_SEED        : ${MUT_SEED} (density=${MUT_DENSITY}, titv=${MUT_TITV}, cluster_prob=${MUT_CLUSTER_PROB})"
-  echo "WGSIM_SEED      : ${WGSIM_SEED} (N=${WGSIM_PAIRS}, len=${WGSIM_READ_LEN}, d=${WGSIM_INSERT_MEAN}, s=${WGSIM_INSERT_SD}, e=${WGSIM_ERROR_RATE})"
-  echo "SRA_ID          : ${SRA_ID} (ref=${SRA_REF_ACCESSION}, markdup=${SRA_MARKDUP})"
-  echo "FILTER          : PASS, FMT/DP>=${FILTER_MIN_DP}, FMT/GQ>=${FILTER_MIN_GQ}, bcftools QUAL>=${BCFTOOLS_MIN_QUAL}"
+  echo ""
+  format_run_parameters
 } > "${METADATA_FILE}"
 
 : > "${COMMANDS_LOG}"
@@ -195,7 +188,6 @@ if [[ "${SKIP_SYNTHETIC}" != "yes" ]]; then
 
   run_step "03_syn_align" \
     "${PROJECT_DIR}/synthetic_test/scripts/align_synthetic.sh" \
-    --source wgsim \
     --ref "${SYN_REF_PATH}" \
     --reads-dir "${SYN_RUN_DIR}/wgsim" \
     --out-dir "${SYN_RUN_DIR}/wgsim"
@@ -204,8 +196,7 @@ if [[ "${SKIP_SYNTHETIC}" != "yes" ]]; then
     "${PROJECT_DIR}/synthetic_test/scripts/run_deepvariant_synthetic.sh" \
     --ref "${SYN_REF_PATH}" \
     --bam "${SYN_BAM_PATH}" \
-    --out-dir "${SYN_RUN_DIR}/output" \
-    --run-name "${SYN_RUN_NAME}"
+    --out-dir "${SYN_RUN_DIR}/output"
 
   run_step "05_syn_filter" \
     "${PROJECT_DIR}/synthetic_test/scripts/filter_synthetic.sh" \
@@ -258,11 +249,6 @@ if [[ "${SKIP_SRA}" != "yes" ]]; then
     --out-dir "${SRA_RUN_OUT}" \
     --sra-id "${SRA_ID}"
 
-  run_step "12_sra_validate" \
-    "${PROJECT_DIR}/sra_test/scripts/validate_sra.sh" \
-    --out-dir "${SRA_RUN_OUT}" \
-    --sra-id "${SRA_ID}"
-
   run_step "13_sra_bcftools_call" \
     "${PROJECT_DIR}/sra_test/scripts/call_bcftools_sra.sh" \
     --ref "${SRA_REF_PATH}" \
@@ -281,8 +267,7 @@ fi
 # --- 6. Consolidated report & manifest ----------------------------------------
 run_step "15_global_summary" \
   "${PROJECT_DIR}/global_summary.sh" \
-  --run-dir "${RUN_DIR}" \
-  --sra-input-dir "${SRA_CACHE_DIR}"
+  --run-dir "${RUN_DIR}"
 
 {
   echo ""

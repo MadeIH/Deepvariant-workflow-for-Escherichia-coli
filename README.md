@@ -134,7 +134,7 @@ Start with `runs/<RUN_ID>/report/summary_metrics_report.txt`. The **[Interpretat
 │   ├── cli.sh                 # Command line validation
 │   ├── deepvariant.sh         # DeepVariant image, input mounts and container
 │   ├── paths.sh               # Path resolution
-│   ├── run_scope.sh           # Which tests a run included
+│   ├── run_metadata.sh        # Scope and settings of a run, written and read back
 │   └── steps.sh               # Step execution, failures and signals
 ├── .github/workflows/ci.yml   # ShellCheck, regression and unit tests
 ├── docs/
@@ -163,7 +163,7 @@ Start with `runs/<RUN_ID>/report/summary_metrics_report.txt`. The **[Interpretat
 
 Only the two full reference genomes are versioned. Indexes, the trimmed reference, simulated reads, alignments and results are generated, so to run a single step by hand, run the steps before it first.
 
-Every step script can also run on its own; use `--help` to see its options.
+Every step script can also run on its own; use `--help` to see its options. The consolidated report is only built for run folders, with `./global_summary.sh --run-dir runs/<RUN_ID>`.
 
 ## Configuration
 

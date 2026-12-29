@@ -82,7 +82,8 @@ write_indel_vcf() {
 }
 
 test_equivalent_indels_are_shared() {
-  local run_dir="${WORK_DIR}/norm_run" ref_dir="${WORK_DIR}/norm_ref"
+  local run_dir="${WORK_DIR}/norm_run"
+  local ref_dir="${run_dir}/sra_test/input"
   local out_dir="${run_dir}/sra_test/output"
   local cmp_dir="${run_dir}/report/test2_sra_real/comparison_dv_vs_bcftools"
   local name expected actual
@@ -94,8 +95,7 @@ test_equivalent_indels_are_shared() {
   write_indel_vcf "${out_dir}/${SRA_ID}_dv.haploid.vcf.gz" 11 AA A
   write_indel_vcf "${out_dir}/${SRA_ID}_bcftools.haploid.vcf.gz" 6 GA G
 
-  bash "${REPO_DIR}/global_summary.sh" --run-dir "${run_dir}" \
-    --sra-input-dir "${ref_dir}" >/dev/null 2>&1 \
+  "${REPO_DIR}/global_summary.sh" --run-dir "${run_dir}" >/dev/null 2>&1 \
     || fail "global_summary.sh failed" || return 1
 
   for name in shared:1 only_deepvariant:0 only_bcftools:0; do
@@ -142,15 +142,10 @@ test_manual_sra_steps_use_the_run_layout() {
   cp "${fixture}/reference.fasta" "${base}/input/${SRA_REF_NAME}"
 
   export SRA_BASE_DIR="${base}" SRA_CACHE_DIR="${base}/input" SRA_ID="sample"
-  export SYN_BASE_DIR="${WORK_DIR}/synthetic_test"
   "${REPO_DIR}/sra_test/scripts/run_fastp.sh" >"${WORK_DIR}/log" 2>&1 \
     || fail "run_fastp.sh: $(tail -n 1 "${WORK_DIR}/log")" || return 1
   [[ -s "${base}/fastp/sample_1.clean.fastq.gz" ]] \
     || fail "fastp did not write to sra_test/fastp" || return 1
   "${REPO_DIR}/sra_test/scripts/align_sra.sh" >"${WORK_DIR}/log" 2>&1 \
-    || fail "align_sra.sh: $(tail -n 1 "${WORK_DIR}/log")" || return 1
-  "${REPO_DIR}/global_summary.sh" --report-dir "${WORK_DIR}/report" >"${WORK_DIR}/log" 2>&1 \
-    || fail "global_summary.sh: $(tail -n 1 "${WORK_DIR}/log")" || return 1
-  grep -q 'Reads before / after' "${WORK_DIR}/report/summary_metrics_report.txt" \
-    || fail "the summary did not find the fastp report"
+    || fail "align_sra.sh: $(tail -n 1 "${WORK_DIR}/log")"
 }

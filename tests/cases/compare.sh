@@ -131,3 +131,57 @@ test_compare_fails_when_nothing_ran() {
   [[ "${COMPARE_RC}" -eq 1 ]] || fail "exit code ${COMPARE_RC}" || return 1
   grep -q 'nothing to compare' <<<"${COMPARE_OUTPUT}" || fail "no explanation"
 }
+
+# Two empty outputs look identical, so a tool that fails must fail the check.
+test_compare_fails_when_a_tool_fails() {
+  local tool
+  for tool in bcftools jq; do
+    rm -rf "${WORK_DIR:?}"/*
+    create_fake_run "${WORK_DIR}/a"
+    create_fake_run "${WORK_DIR}/b"
+    mkdir "${WORK_DIR}/bin"
+    printf '#!/bin/sh\necho "%s: cannot load a shared library" >&2\nexit 127\n' "${tool}" \
+      > "${WORK_DIR}/bin/${tool}"
+    chmod +x "${WORK_DIR}/bin/${tool}"
+    ! PATH="${WORK_DIR}/bin:${PATH}" "${REPO_DIR}/compare_runs.sh" \
+      "${WORK_DIR}/a" "${WORK_DIR}/b" >"${WORK_DIR}/log" 2>&1 \
+      || fail "passed although ${tool} does not work" || return 1
+    grep -q '^\[FAIL\].*could not be read' "${WORK_DIR}/log" \
+      || fail "${tool}: no explanation" || return 1
+  done
+}
+
+test_compare_fails_on_unreadable_files() {
+  local run vcf="sra_test/output/${SRA_ID}_dv.haploid.vcf.gz"
+  local json="report/test2_sra_real/${SRA_ID}_fastp.json"
+  create_fake_run "${WORK_DIR}/a"
+  create_fake_run "${WORK_DIR}/b"
+  for run in a b; do
+    echo "not a VCF" > "${WORK_DIR}/${run}/${vcf}"
+    echo '{}' > "${WORK_DIR}/${run}/${json}"
+  done
+  ! "${REPO_DIR}/compare_runs.sh" "${WORK_DIR}/a" "${WORK_DIR}/b" >"${WORK_DIR}/log" 2>&1 \
+    || fail "two unreadable files were reported as identical" || return 1
+  [[ "$(grep -c '^\[FAIL\].*could not be read' "${WORK_DIR}/log")" -eq 2 ]] \
+    || fail "expected the VCF and the fastp report to fail"
+}
+
+# The sample name comes from the runs, not from the caller's environment.
+test_compare_reads_the_sample_from_the_runs() {
+  local run
+  for run in a b other; do
+    (
+      SRA_ID="custom"
+      [[ "${run}" != "other" ]] || SRA_ID="different"
+      create_fake_run "${WORK_DIR}/${run}"
+      # The line as written by runs made before every parameter was recorded.
+      echo "SRA_ID          : ${SRA_ID} (ref=CP000819.1, markdup=no)" \
+        > "${WORK_DIR}/${run}/run_metadata.txt"
+    )
+  done
+  "${REPO_DIR}/compare_runs.sh" "${WORK_DIR}/a" "${WORK_DIR}/b" >"${WORK_DIR}/log" 2>&1 \
+    || fail "identical runs of another sample: $(grep -m1 FAIL "${WORK_DIR}/log")" || return 1
+  ! "${REPO_DIR}/compare_runs.sh" "${WORK_DIR}/a" "${WORK_DIR}/other" >"${WORK_DIR}/log" 2>&1 \
+    || fail "runs of two samples were accepted" || return 1
+  grep -q 'different SRA_ID' "${WORK_DIR}/log" || fail "no explanation"
+}

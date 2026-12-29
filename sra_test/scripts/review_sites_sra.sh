@@ -19,6 +19,7 @@ REF_FASTA="${SRA_CACHE_DIR}/${SRA_REF_NAME}"
 OUT_DIR="${SRA_BASE_DIR}/output"
 ACCESSION="${SRA_ID}"
 BAM_FILE=""
+# Bases shown on each side of a site in the BED file and in IGV.
 WINDOW=100
 
 usage() {
@@ -30,7 +31,6 @@ Options:
   --bam BAM      Sorted, indexed BAM file (default: <out-dir>/<sra-id>.sorted.bam)
   --out-dir DIR  Output directory containing DeepVariant VCFs (default: ${SRA_BASE_DIR}/output)
   --sra-id ID    SRA run accession (default: ${SRA_ID})
-  --window BP    Flanking window size on each side for BED/IGV (default: 100)
   -h, --help     Show this help message
 EOF
 }
@@ -41,7 +41,6 @@ while [[ $# -gt 0 ]]; do
     --bam)     require_option_value "$@"; BAM_FILE="$2"; shift 2 ;;
     --out-dir) require_option_value "$@"; OUT_DIR="$2"; shift 2 ;;
     --sra-id)  require_name_option "$@"; ACCESSION="$2"; shift 2 ;;
-    --window)  require_option_value "$@"; WINDOW="$2"; shift 2 ;;
     -h|--help) usage; exit 0 ;;
     *) echo "ERROR: Unknown option: $1" >&2; usage >&2; exit 1 ;;
   esac
