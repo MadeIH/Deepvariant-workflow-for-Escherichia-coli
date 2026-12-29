@@ -136,7 +136,7 @@ Start with `runs/<RUN_ID>/report/summary_metrics_report.txt`. The **[Interpretat
 │   ├── paths.sh               # Path resolution
 │   ├── run_scope.sh           # Which tests a run included
 │   └── steps.sh               # Step execution, failures and signals
-├── .github/workflows/ci.yml   # ShellCheck and regression tests
+├── .github/workflows/ci.yml   # ShellCheck, regression and unit tests
 ├── docs/
 │   └── GUIDE.md
 ├── synthetic_test/
@@ -147,6 +147,7 @@ Start with `runs/<RUN_ID>/report/summary_metrics_report.txt`. The **[Interpretat
 │   └── input/                 # REL606 genome; indexes and SRA reads are cached here
 ├── tests/
 │   ├── test_regressions.sh    # Fast script tests; no Docker image needed
+│   ├── test_artificialmutation.py  # Unit tests for the SNP injector
 │   ├── cases/                 # Test functions, grouped by topic
 │   └── fixtures/              # Generator for the test inputs
 └── runs/<RUN_ID>/             # Created at run time, not part of the repository
@@ -185,13 +186,21 @@ MAX_THREADS=4 FILTER_MIN_DP=15 ./run_all.sh --run-id stricter_depth
 
 ## Tests
 
-With the Conda environment active, run the regression tests after changing a script. They finish in seconds, generate their own inputs and need neither Docker nor network access:
+With the Conda environment active, run both suites after changing a script. They generate their own inputs and need neither Docker nor network access.
+
+Regression tests for the Bash scripts:
 
 ```bash
 ./tests/test_regressions.sh
 ```
 
-[GitHub Actions](.github/workflows/ci.yml) runs these tests and ShellCheck on every pull request and on every push to `main`.
+Unit tests for the SNP injector, standard library only:
+
+```bash
+python3 -m unittest discover --start-directory tests
+```
+
+[GitHub Actions](.github/workflows/ci.yml) runs both suites (the unit tests also with `python3 -O`) and ShellCheck on every pull request and on every push to `main`.
 
 ## Scope and caveats
 

@@ -57,3 +57,9 @@ jobs:
         run: |
           export PATH="$RUNNER_TEMP/dv-env/bin:$PATH"
           ./tests/test_regressions.sh
+
+      - name: Run Python unit tests, with and without assert statements
+        run: |
+          export PATH="$RUNNER_TEMP/dv-env/bin:$PATH"
+          python3 -m unittest discover --start-directory tests
+          python3 -O -m unittest discover --start-directory tests
