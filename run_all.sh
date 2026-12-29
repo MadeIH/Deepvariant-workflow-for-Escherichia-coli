@@ -107,7 +107,6 @@ CHECKSUMS_FILE="${RUN_DIR}/checksums_inputs.sha256"
   echo "python3         : $(python3 --version)"
   echo "docker          : $(docker --version)"
   echo "deepvariant_ref : ${DEEPVARIANT_IMAGE}"
-  echo "deepvariant_id  : $(docker image inspect "${DEEPVARIANT_IMAGE}" --format '{{.Id}} {{.RepoDigests}}' 2>/dev/null || echo 'not yet pulled locally')"
   echo ""
   echo "--- Pinned Parameters & Seeds ---"
   echo "THREADS         : ${THREADS} (MAX_THREADS=${MAX_THREADS})"
@@ -123,6 +122,16 @@ CHECKSUMS_FILE="${RUN_DIR}/checksums_inputs.sha256"
 : > "${COMMANDS_LOG}"
 
 install_run_traps
+
+# Appended by a step, so that the ID is also known on a machine that had to
+# pull the image.
+record_deepvariant_image() {
+  local image_id
+  ensure_deepvariant_image
+  image_id="$(deepvariant_image_id)"
+  printf '\n--- DeepVariant image in the local daemon ---\ndeepvariant_id  : %s\n' \
+    "${image_id}" | tee -a "${METADATA_FILE}"
+}
 
 record_input_checksums() {
   local out_file="$1"
@@ -166,6 +175,10 @@ record_input_checksums() {
 FORCE_FLAG=()
 if [[ "${FORCE_DOWNLOAD}" == "yes" ]]; then
   FORCE_FLAG=(--force-download)
+fi
+
+if [[ "${SKIP_SYNTHETIC}" != "yes" || "${SKIP_SRA}" != "yes" ]]; then
+  run_step "00_docker_image" record_deepvariant_image
 fi
 
 # --- 4. Test 1: Controlled Synthetic Benchmark --------------------------------

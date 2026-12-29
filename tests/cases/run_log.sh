@@ -116,3 +116,23 @@ EOF
     ! kill -0 "${client}" 2>/dev/null || fail "${script}: docker client still running" || return 1
   done
 }
+
+# The ID must be the one the daemon resolved, even on a machine without the
+# image before the run.
+test_image_id_is_recorded_after_the_pull() {
+  create_command_stubs
+  cat > "${WORK_DIR}/bin/docker" <<EOF
+#!/bin/sh
+case "\$1 \$2" in
+  "image inspect") [ -e "${WORK_DIR}/pulled" ] || exit 1
+                   echo "sha256:resolved-id [google/deepvariant@sha256:digest]" ;;
+  "pull "*) touch "${WORK_DIR}/pulled" ;;
+  *) echo "Docker stub" ;;
+esac
+EOF
+  set_run_all_command --skip-sra
+  "${RUN_ALL[@]}" >/dev/null 2>&1 || true
+
+  grep -q '^deepvariant_id  : sha256:resolved-id ' "${WORK_DIR}/runs/t/run_metadata.txt" \
+    || fail "$(grep '^deepvariant_id' "${WORK_DIR}/runs/t/run_metadata.txt")"
+}

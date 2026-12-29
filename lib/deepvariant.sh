@@ -9,6 +9,17 @@
 
 DEEPVARIANT_CONTAINER=""
 
+# Pull the pinned image if the Docker daemon does not have it yet.
+ensure_deepvariant_image() {
+  docker image inspect "${DEEPVARIANT_IMAGE}" >/dev/null 2>&1 \
+    || docker pull "${DEEPVARIANT_IMAGE}"
+}
+
+# Print the ID and repository digests that the daemon resolved for the image.
+deepvariant_image_id() {
+  docker image inspect "${DEEPVARIANT_IMAGE}" --format '{{.Id}} {{.RepoDigests}}'
+}
+
 # Remove the running container, then stop its client. A signal sent to the
 # client alone is forwarded to the container, where it is ignored.
 stop_deepvariant_container() {
