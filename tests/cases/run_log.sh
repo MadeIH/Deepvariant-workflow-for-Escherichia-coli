@@ -67,6 +67,7 @@ test_interrupted_run_is_recorded() {
 echo \$\$ > "${WORK_DIR}/stub.pid"
 exec sleep 15
 EOF
+  check_interrupted_run HUP 129 || return 1
   check_interrupted_run INT 130 || return 1
   check_interrupted_run TERM 143
 }
