@@ -35,7 +35,7 @@ while [[ $# -gt 0 ]]; do
     --ref)     require_option_value "$@"; REF_FASTA="$2"; shift 2 ;;
     --bam)     require_option_value "$@"; BAM_FILE="$2"; shift 2 ;;
     --out-dir) require_option_value "$@"; OUT_DIR="$2"; shift 2 ;;
-    --sra-id)  require_option_value "$@"; ACCESSION="$2"; shift 2 ;;
+    --sra-id)  require_name_option "$@"; ACCESSION="$2"; shift 2 ;;
     -h|--help) usage; exit 0 ;;
     *) echo "ERROR: Unknown option: $1" >&2; usage >&2; exit 1 ;;
   esac

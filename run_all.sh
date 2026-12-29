@@ -45,7 +45,7 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-require_run_id "${RUN_ID}"
+require_plain_name "--run-id" "${RUN_ID}"
 
 # --- 1. Pre-flight tool verification ------------------------------------------
 require_tools \
