@@ -13,6 +13,7 @@ test_generated_files_are_not_versioned() {
     synthetic_test/output/ecoli_haploid_final.vcf.gz \
     sra_test/input/ecoli_REL606.fasta.sa \
     sra_test/input/SRR2584863_1.fastq.gz \
+    sra_test/fastp/SRR2584863_1.clean.fastq.gz \
     sra_test/output/SRR2584863.sorted.bam \
     final_report/summary_metrics_report.txt \
     runs/demo/run_metadata.txt

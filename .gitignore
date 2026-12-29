@@ -4,6 +4,7 @@ final_report/
 synthetic_test/induced/
 synthetic_test/wgsim/
 synthetic_test/output/
+sra_test/fastp/
 sra_test/output/
 
 # Download cache: only the two reference genomes are versioned. The scripts

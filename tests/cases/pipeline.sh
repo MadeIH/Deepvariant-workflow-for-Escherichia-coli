@@ -130,3 +130,27 @@ EOF
   [[ ! -e "${runs_dir}/same/run_metadata.txt" ]] \
     || fail "run_all.sh wrote into the other run's folder"
 }
+
+# --- Steps run by hand use the same folders as run_all.sh ---------------------
+test_manual_sra_steps_use_the_run_layout() {
+  local base="${WORK_DIR}/sra_test" fixture="${WORK_DIR}/fixture" mate
+  mkdir -p "${base}/input" "${fixture}"
+  python3 "${REPO_DIR}/tests/fixtures/generate_fixtures.py" "${fixture}" --sample sample
+  for mate in 1 2; do
+    cp "${fixture}/sample_${mate}.clean.fastq.gz" "${base}/input/sample_${mate}.fastq.gz"
+  done
+  cp "${fixture}/reference.fasta" "${base}/input/${SRA_REF_NAME}"
+
+  export SRA_BASE_DIR="${base}" SRA_CACHE_DIR="${base}/input" SRA_ID="sample"
+  export SYN_BASE_DIR="${WORK_DIR}/synthetic_test"
+  "${REPO_DIR}/sra_test/scripts/run_fastp.sh" >"${WORK_DIR}/log" 2>&1 \
+    || fail "run_fastp.sh: $(tail -n 1 "${WORK_DIR}/log")" || return 1
+  [[ -s "${base}/fastp/sample_1.clean.fastq.gz" ]] \
+    || fail "fastp did not write to sra_test/fastp" || return 1
+  "${REPO_DIR}/sra_test/scripts/align_sra.sh" >"${WORK_DIR}/log" 2>&1 \
+    || fail "align_sra.sh: $(tail -n 1 "${WORK_DIR}/log")" || return 1
+  "${REPO_DIR}/global_summary.sh" --report-dir "${WORK_DIR}/report" >"${WORK_DIR}/log" 2>&1 \
+    || fail "global_summary.sh: $(tail -n 1 "${WORK_DIR}/log")" || return 1
+  grep -q 'Reads before / after' "${WORK_DIR}/report/summary_metrics_report.txt" \
+    || fail "the summary did not find the fastp report"
+}

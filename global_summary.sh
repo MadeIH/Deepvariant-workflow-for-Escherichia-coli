@@ -21,7 +21,7 @@ Options:
   --run-dir DIR        Run folder created by run_all.sh (sets syn/sra/report paths automatically)
   --syn-dir DIR        Test 1 working directory (default: <run-dir>/synthetic_test or ${SYN_BASE_DIR})
   --sra-input-dir DIR  Test 2 raw input directory with reference & raw FASTQs (default: ${SRA_CACHE_DIR})
-  --sra-fastp-dir DIR  Test 2 fastp output directory (default: <run-dir>/sra_test/fastp or ${SRA_BASE_DIR}/output/fastp)
+  --sra-fastp-dir DIR  Test 2 fastp output directory (default: <run-dir>/sra_test/fastp or ${SRA_BASE_DIR}/fastp)
   --sra-out-dir DIR    Test 2 output directory with BAM & VCFs (default: <run-dir>/sra_test/output or ${SRA_BASE_DIR}/output)
   --report-dir DIR     Consolidated report output directory (default: <run-dir>/report or ${PROJECT_DIR}/final_report)
   -h, --help           Show this help message
@@ -41,18 +41,20 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+# A run folder and the project hold the two tests in the same layout.
 if [[ -n "${RUN_DIR}" ]]; then
   RUN_DIR="$(abs_path "${RUN_DIR}")"
-  SYN_DIR="${SYN_DIR:-${RUN_DIR}/synthetic_test}"
-  SRA_FASTP_DIR="${SRA_FASTP_DIR:-${RUN_DIR}/sra_test/fastp}"
-  SRA_OUT_DIR="${SRA_OUT_DIR:-${RUN_DIR}/sra_test/output}"
+  SYN_ROOT="${RUN_DIR}/synthetic_test"
+  SRA_ROOT="${RUN_DIR}/sra_test"
   REPORT_DIR="${REPORT_DIR:-${RUN_DIR}/report}"
 else
-  SYN_DIR="${SYN_DIR:-${SYN_BASE_DIR}}"
-  SRA_FASTP_DIR="${SRA_FASTP_DIR:-${SRA_BASE_DIR}/output/fastp}"
-  SRA_OUT_DIR="${SRA_OUT_DIR:-${SRA_BASE_DIR}/output}"
+  SYN_ROOT="${SYN_BASE_DIR}"
+  SRA_ROOT="${SRA_BASE_DIR}"
   REPORT_DIR="${REPORT_DIR:-${PROJECT_DIR}/final_report}"
 fi
+SYN_DIR="${SYN_DIR:-${SYN_ROOT}}"
+SRA_FASTP_DIR="${SRA_FASTP_DIR:-${SRA_ROOT}/fastp}"
+SRA_OUT_DIR="${SRA_OUT_DIR:-${SRA_ROOT}/output}"
 
 require_tools bcftools tabix samtools jq sha256sum
 
