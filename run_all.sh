@@ -41,7 +41,7 @@ done
 # --- 1. Pre-flight tool verification ------------------------------------------
 require_tools \
   bwa samtools bcftools tabix wgsim fastp \
-  fasterq-dump prefetch jq python3 curl gzip docker sha256sum flock
+  fasterq-dump prefetch jq python3 curl gzip docker sha256sum flock realpath
 
 if ! bcftools +fixploidy --help >/dev/null 2>&1; then
   echo "ERROR: bcftools +fixploidy plugin is not available in PATH." >&2

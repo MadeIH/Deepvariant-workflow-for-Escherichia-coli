@@ -87,6 +87,10 @@ BCFTOOLS_MIN_QUAL="${BCFTOOLS_MIN_QUAL:-20}"
 # --- Shared helper functions --------------------------------------------------
 # shellcheck source=lib/cache.sh
 source "${CONFIG_DIR}/lib/cache.sh"
+# shellcheck source=lib/deepvariant.sh
+source "${CONFIG_DIR}/lib/deepvariant.sh"
+# shellcheck source=lib/paths.sh
+source "${CONFIG_DIR}/lib/paths.sh"
 
 require_tools() {
   local missing=0 tool
@@ -99,17 +103,5 @@ require_tools() {
   if [[ "${missing}" -ne 0 ]]; then
     echo "Hint: Activate the pinned conda environment: conda activate dv-ecoli-repro" >&2
     exit 1
-  fi
-}
-
-abs_path() {
-  local target="$1"
-  if [[ -d "${target}" ]]; then
-    (cd "${target}" && pwd)
-  else
-    local dir base
-    dir="$(dirname "${target}")"
-    base="$(basename "${target}")"
-    echo "$(cd "${dir}" && pwd)/${base}"
   fi
 }

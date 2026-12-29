@@ -41,7 +41,7 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-require_tools docker
+require_tools docker realpath
 
 BAM_FILE="${BAM_FILE:-${OUT_DIR}/${ACCESSION}.sorted.bam}"
 
@@ -63,9 +63,7 @@ REF_ABS="$(abs_path "${REF_FASTA}")"
 BAM_ABS="$(abs_path "${BAM_FILE}")"
 OUT_ABS="$(abs_path "${OUT_DIR}")"
 
-REF_DIR="$(dirname "${REF_ABS}")"
 REF_BASE="$(basename "${REF_ABS}")"
-BAM_DIR="$(dirname "${BAM_ABS}")"
 BAM_BASE="$(basename "${BAM_ABS}")"
 
 CONTIGS="$(cut -f1 "${REF_ABS}.fai" | paste -sd "," -)"
@@ -77,11 +75,12 @@ echo "Haploid contigs   : ${CONTIGS}"
 echo "CPU shards        : ${DV_SHARDS}"
 echo "Output directory  : ${OUT_ABS}"
 
+set_deepvariant_input_mounts "${REF_ABS}" "${BAM_ABS}"
+
 docker run --rm \
   --user "$(id -u):$(id -g)" \
   -e MPLCONFIGDIR=/tmp \
-  -v "${REF_DIR}:/ref:ro" \
-  -v "${BAM_DIR}:/bam:ro" \
+  "${DOCKER_MOUNTS[@]}" \
   -v "${OUT_ABS}:/output" \
   "${DEEPVARIANT_IMAGE}" \
   /opt/deepvariant/bin/run_deepvariant \
