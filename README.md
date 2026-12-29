@@ -121,6 +121,7 @@ Start with `runs/<RUN_ID>/report/summary_metrics_report.txt`. The **[Interpretat
 ├── run_all.sh                 # Runs every step into runs/<RUN_ID>/
 ├── global_summary.sh          # Builds the consolidated report
 ├── compare_runs.sh            # Checks two runs for identical results
+├── .github/workflows/ci.yml   # ShellCheck and regression tests
 ├── docs/
 │   └── GUIDE.md
 ├── synthetic_test/
@@ -132,6 +133,7 @@ Start with `runs/<RUN_ID>/report/summary_metrics_report.txt`. The **[Interpretat
 │   ├── scripts/               # Test 2 steps
 │   └── input/                 # REL606 reference; SRA reads are cached here
 ├── tests/
+│   ├── fixtures/              # Generator for the test inputs
 │   └── test_regressions.sh    # Fast script tests; no Docker image needed
 └── runs/<RUN_ID>/             # Created at run time, not part of the repository
     ├── run_metadata.txt
@@ -167,11 +169,13 @@ MAX_THREADS=4 FILTER_MIN_DP=15 ./run_all.sh --run-id stricter_depth
 
 ## Tests
 
-With the Conda environment active, run the regression tests after changing a script. They finish in seconds and use a stub in place of Docker:
+With the Conda environment active, run the regression tests after changing a script. They finish in seconds, generate their own inputs and need neither Docker nor network access:
 
 ```bash
 ./tests/test_regressions.sh
 ```
+
+[GitHub Actions](.github/workflows/ci.yml) runs these tests and ShellCheck on every pull request and on every push to `main`.
 
 ## Scope and caveats
 
