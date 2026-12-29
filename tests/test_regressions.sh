@@ -15,7 +15,7 @@ set -uo pipefail
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=../config.sh
 source "${REPO_DIR}/config.sh"
-require_tools bwa samtools bcftools tabix python3 git
+require_tools bwa samtools bcftools tabix python3 git jq diff
 
 TEST_ROOT="$(mktemp -d)"
 trap 'rm -rf "${TEST_ROOT}"' EXIT
