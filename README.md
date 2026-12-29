@@ -147,7 +147,7 @@ Start with `runs/<RUN_ID>/report/summary_metrics_report.txt`. The **[Interpretat
 │   └── input/                 # REL606 genome; indexes and SRA reads are cached here
 ├── tests/
 │   ├── test_regressions.sh    # Fast script tests; no Docker image needed
-│   ├── test_artificialmutation.py  # Unit tests for the SNP injector
+│   ├── test_*.py              # Unit tests for the Python helpers
 │   ├── cases/                 # Test functions, grouped by topic
 │   └── fixtures/              # Generator for the test inputs
 └── runs/<RUN_ID>/             # Created at run time, not part of the repository
@@ -194,7 +194,7 @@ Regression tests for the Bash scripts:
 ./tests/test_regressions.sh
 ```
 
-Unit tests for the SNP injector, standard library only:
+Unit tests for the Python helpers, standard library only:
 
 ```bash
 python3 -m unittest discover --start-directory tests
