@@ -267,8 +267,7 @@ fi
 # --- 6. Consolidated report & manifest ----------------------------------------
 run_step "15_global_summary" \
   "${PROJECT_DIR}/global_summary.sh" \
-  --run-dir "${RUN_DIR}" \
-  --sra-input-dir "${SRA_CACHE_DIR}"
+  --run-dir "${RUN_DIR}"
 
 {
   echo ""

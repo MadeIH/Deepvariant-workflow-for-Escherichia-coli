@@ -9,60 +9,41 @@ source "${SCRIPT_DIR}/config.sh"
 source "${SCRIPT_DIR}/lib/run_metadata.sh"
 
 RUN_DIR=""
-SYN_DIR=""
-SRA_IN_DIR="${SRA_CACHE_DIR}"
-SRA_FASTP_DIR=""
-SRA_OUT_DIR=""
-REPORT_DIR=""
 
 usage() {
   cat <<EOF
-Usage: $(basename "$0") [options]
+Usage: $(basename "$0") --run-dir DIR
+
+Builds the consolidated report of a run in <run-dir>/report.
 
 Options:
-  --run-dir DIR        Run folder created by run_all.sh (sets syn/sra/report paths automatically)
-  --syn-dir DIR        Test 1 working directory (default: <run-dir>/synthetic_test or ${SYN_BASE_DIR})
-  --sra-input-dir DIR  Test 2 raw input directory with reference & raw FASTQs (default: ${SRA_CACHE_DIR})
-  --sra-fastp-dir DIR  Test 2 fastp output directory (default: <run-dir>/sra_test/fastp or ${SRA_BASE_DIR}/fastp)
-  --sra-out-dir DIR    Test 2 output directory with BAM & VCFs (default: <run-dir>/sra_test/output or ${SRA_BASE_DIR}/output)
-  --report-dir DIR     Consolidated report output directory (default: <run-dir>/report or ${PROJECT_DIR}/final_report)
-  -h, --help           Show this help message
+  --run-dir DIR   Run folder created by run_all.sh
+  -h, --help      Show this help message
 EOF
 }
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --run-dir)       require_option_value "$@"; RUN_DIR="$2"; shift 2 ;;
-    --syn-dir)       require_option_value "$@"; SYN_DIR="$2"; shift 2 ;;
-    --sra-input-dir) require_option_value "$@"; SRA_IN_DIR="$2"; shift 2 ;;
-    --sra-fastp-dir) require_option_value "$@"; SRA_FASTP_DIR="$2"; shift 2 ;;
-    --sra-out-dir)   require_option_value "$@"; SRA_OUT_DIR="$2"; shift 2 ;;
-    --report-dir)    require_option_value "$@"; REPORT_DIR="$2"; shift 2 ;;
-    -h|--help)       usage; exit 0 ;;
+    --run-dir) require_option_value "$@"; RUN_DIR="$2"; shift 2 ;;
+    -h|--help) usage; exit 0 ;;
     *) echo "ERROR: Unknown option: $1" >&2; usage >&2; exit 1 ;;
   esac
 done
 
-# A run folder and the project hold the two tests in the same layout.
-if [[ -n "${RUN_DIR}" ]]; then
-  RUN_DIR="$(abs_path "${RUN_DIR}")"
-  load_run_parameters "${RUN_DIR}"
-  SYN_ROOT="${RUN_DIR}/synthetic_test"
-  SRA_ROOT="${RUN_DIR}/sra_test"
-  REPORT_DIR="${REPORT_DIR:-${RUN_DIR}/report}"
-else
-  SYN_ROOT="${SYN_BASE_DIR}"
-  SRA_ROOT="${SRA_BASE_DIR}"
-  REPORT_DIR="${REPORT_DIR:-${PROJECT_DIR}/final_report}"
+if [[ ! -d "${RUN_DIR}" ]]; then
+  echo "ERROR: --run-dir must be an existing run folder (got: '${RUN_DIR}')" >&2
+  usage >&2
+  exit 1
 fi
-SYN_DIR="${SYN_DIR:-${SYN_ROOT}}"
-SRA_FASTP_DIR="${SRA_FASTP_DIR:-${SRA_ROOT}/fastp}"
-SRA_OUT_DIR="${SRA_OUT_DIR:-${SRA_ROOT}/output}"
 
 require_tools bcftools tabix samtools jq sha256sum
 
-mkdir -p "${REPORT_DIR}"
-REPORT_DIR="$(abs_path "${REPORT_DIR}")"
+RUN_DIR="$(abs_path "${RUN_DIR}")"
+load_run_parameters "${RUN_DIR}"
+SYN_DIR="${RUN_DIR}/synthetic_test"
+SRA_FASTP_DIR="${RUN_DIR}/sra_test/fastp"
+SRA_OUT_DIR="${RUN_DIR}/sra_test/output"
+REPORT_DIR="${RUN_DIR}/report"
 
 # --- Test 1 paths -------------------------------------------------------------
 SYN_REF="${SYN_DIR}/input/${SYN_REF_NAME}"
@@ -74,10 +55,10 @@ SYN_HAP_VCF="${SYN_DIR}/output/ecoli_haploid_final.vcf.gz"
 SYN_TRUTH_RAW="${SYN_DIR}/induced/truth.raw.vcf"
 
 # --- Test 2 paths (unified BAM in SRA_OUT_DIR) --------------------------------
-SRA_REF="${SRA_IN_DIR}/${SRA_REF_NAME}"
-# Prefer the reference copy that the run actually used.
-if [[ -n "${RUN_DIR}" && -f "${RUN_DIR}/sra_test/input/${SRA_REF_NAME}" ]]; then
-  SRA_REF="${RUN_DIR}/sra_test/input/${SRA_REF_NAME}"
+SRA_REF="${RUN_DIR}/sra_test/input/${SRA_REF_NAME}"
+# Runs made before each one kept its own copy used the reference in the cache.
+if [[ ! -f "${SRA_REF}" ]]; then
+  SRA_REF="${SRA_CACHE_DIR}/${SRA_REF_NAME}"
 fi
 SRA_BAM="${SRA_OUT_DIR}/${SRA_ID}.sorted.bam"
 SRA_FLAGSTAT="${SRA_OUT_DIR}/${SRA_ID}.sorted.flagstat.txt"
@@ -349,25 +330,8 @@ fi
 } > "${SUMMARY_FILE}"
 
 # --- Input checksums (preserve inside report alongside output manifest) -------
-if [[ -n "${RUN_DIR}" && -f "${RUN_DIR}/checksums_inputs.sha256" ]]; then
+if [[ -f "${RUN_DIR}/checksums_inputs.sha256" ]]; then
   cp -f "${RUN_DIR}/checksums_inputs.sha256" "${INPUT_CHECKSUMS}"
-else
-  : > "${INPUT_CHECKSUMS}"
-  for inp in \
-    "${SYN_REF}" \
-    "${SYN_DIR}/induced/ecoli_mutant.fasta" \
-    "${SYN_DIR}/wgsim/reads_R1.fastq.gz" \
-    "${SYN_DIR}/wgsim/reads_R2.fastq.gz" \
-    "${SRA_REF}" \
-    "${SRA_IN_DIR}/${SRA_ID}_1.fastq.gz" \
-    "${SRA_IN_DIR}/${SRA_ID}_2.fastq.gz" \
-    "${SRA_FASTP_DIR}/${SRA_ID}_1.clean.fastq.gz" \
-    "${SRA_FASTP_DIR}/${SRA_ID}_2.clean.fastq.gz"
-  do
-    if [[ -f "${inp}" ]]; then
-      sha256sum "${inp}" >> "${INPUT_CHECKSUMS}"
-    fi
-  done
 fi
 
 # --- Output manifest (SHA256 of all report artifacts + input checksums) -------

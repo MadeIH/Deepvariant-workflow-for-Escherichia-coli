@@ -84,3 +84,13 @@ test_pipeline_accepts_other_environments() {
   [[ -s "${bam}" ]] || fail "the BAM does not use SYN_RUN_NAME" || return 1
   [[ ! -e "${WORK_DIR}/elsewhere" ]] || fail "wrote to the folder in PROJECT_DIR"
 }
+
+# A report describes one run, so it cannot mix files of several samples.
+test_summary_needs_a_run_folder() {
+  ! "${REPO_DIR}/global_summary.sh" >"${WORK_DIR}/log" 2>&1 \
+    || fail "accepted no run folder" || return 1
+  grep -q -- '--run-dir' "${WORK_DIR}/log" || fail "no explanation" || return 1
+  ! "${REPO_DIR}/global_summary.sh" --run-dir "${WORK_DIR}/missing" >"${WORK_DIR}/log" 2>&1 \
+    || fail "accepted a missing run folder" || return 1
+  [[ ! -e "${WORK_DIR}/missing" ]] || fail "created the missing folder"
+}
