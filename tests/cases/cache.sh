@@ -128,3 +128,28 @@ test_parallel_reference_preparation() {
   assert_no_leftover_directories "${cache}" || return 1
   assert_no_leftover_directories "${out}"
 }
+
+# Each accession has its own file, so another reference neither reuses the
+# cached one nor replaces it.
+test_another_reference_gets_its_own_file() {
+  local cache="${WORK_DIR}/cache" default
+  default="${cache}/${SRA_REF_NAME}"
+  create_sra_stubs
+  mkdir -p "${cache}"
+  printf '>default\nACGTACGTAC\n' > "${default}"
+  SRA_REF_ACCESSION=OTHER.1 run_download "${cache}" --force-download >"${WORK_DIR}/log" 2>&1 \
+    || fail "download failed: $(tail -n 1 "${WORK_DIR}/log")" || return 1
+  cmp -s "${cache}/OTHER.1.fasta" "${WORK_DIR}/fixture/reference.fasta" \
+    || fail "the other reference was not downloaded" || return 1
+  [[ "$(head -n 1 "${default}")" == ">default" ]] || fail "the default reference was replaced"
+}
+
+test_trimmed_contig_is_named_after_its_accession() {
+  create_sra_stubs
+  SYN_REF_ACCESSION=OTHER.1 PATH="${WORK_DIR}/bin:${PATH}" \
+    "${REPO_DIR}/synthetic_test/scripts/prepare_reference.sh" --length 500 \
+    --cache-dir "${WORK_DIR}/cache" --out-dir "${WORK_DIR}/out" >"${WORK_DIR}/log" 2>&1 \
+    || fail "$(tail -n 1 "${WORK_DIR}/log")" || return 1
+  [[ "$(cut -f 1 "${WORK_DIR}/out/${SYN_REF_NAME}.fai")" == "OTHER.1" ]] \
+    || fail "contig: $(cut -f 1 "${WORK_DIR}/out/${SYN_REF_NAME}.fai")"
+}

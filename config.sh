@@ -49,7 +49,9 @@ BWA_BATCH_BASES="${BWA_BATCH_BASES:-100000000}"
 SYN_REF_ACCESSION="${SYN_REF_ACCESSION:-NC_000913.3}"
 SYN_REF_LENGTH="${SYN_REF_LENGTH:-100000}"
 SYN_REF_NAME="${SYN_REF_NAME:-ecoli_100kb_ref.fasta}"
-SYN_REF_DESC="${SYN_REF_DESC:-NC_000913.3 Escherichia coli str. K-12 substr. MG1655 (100kb)}"
+# Not a setting: the first word names the contig, so it must be the accession.
+# shellcheck disable=SC2034  # used by prepare_reference.sh
+SYN_REF_DESC="${SYN_REF_ACCESSION} first ${SYN_REF_LENGTH} bp"
 SYN_RUN_NAME="${SYN_RUN_NAME:-ecoli_wgsim}"
 
 # Pinned mutation injection parameters (artificialmutation.py)
@@ -69,7 +71,9 @@ WGSIM_ERROR_RATE="${WGSIM_ERROR_RATE:-0.002}"
 # --- Test 2: Real SRA Dataset (SRR2584863 vs E. coli B str. REL606) -----------
 SRA_ID="${SRA_ID:-SRR2584863}"
 SRA_REF_ACCESSION="${SRA_REF_ACCESSION:-CP000819.1}"
-SRA_REF_NAME="${SRA_REF_NAME:-ecoli_REL606.fasta}"
+# Not a setting: one file per accession, so that two references never share one.
+# shellcheck disable=SC2034  # used by the scripts of Test 2
+SRA_REF_NAME="${SRA_REF_ACCESSION}.fasta"
 SRA_MARKDUP="${SRA_MARKDUP:-no}"
 
 # Pinned fastp QC parameters
@@ -110,4 +114,6 @@ require_tools() {
 # --- Values that may come from the environment --------------------------------
 # These name files, so they follow the same rule as the --sra-id option.
 require_plain_name "SRA_ID" "${SRA_ID}"
+require_plain_name "SRA_REF_ACCESSION" "${SRA_REF_ACCESSION}"
+require_plain_name "SYN_REF_ACCESSION" "${SYN_REF_ACCESSION}"
 require_plain_name "SYN_RUN_NAME" "${SYN_RUN_NAME}"
