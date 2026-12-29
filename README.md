@@ -50,7 +50,7 @@ flowchart TD
 
 ## Engineering and reproducibility highlights
 
-- **Pinned software.** `environment.yml` fixes the version of every analysis tool. `config.sh` pins the DeepVariant image by SHA256 digest, so a moved tag cannot change the caller.
+- **Pinned software.** `environment.yml` fixes the version of every tool it lists, and `conda-linux-64.lock` fixes every package, their dependencies included. `config.sh` pins the DeepVariant image by SHA256 digest, so a moved tag cannot change the caller.
 - **Controlled sources of variation.** Mutation and read simulation use seed `42`, `fastp` runs on one thread to keep read order stable, `bwa mem` uses a fixed batch size (`-K 100000000`), and FASTQ files are compressed without timestamps (`gzip -n`).
 - **Contained execution.** DeepVariant runs as the calling user (`--user "$(id -u):$(id -g)"`) instead of root. Reference and BAM mounts are read-only (`:ro`), and `MPLCONFIGDIR=/tmp` keeps Matplotlib from needing a writable home directory.
 - **Isolated runs.** Each execution gets its own `runs/<RUN_ID>/` folder, created atomically, with a private copy of the reference genome. The pipeline refuses to reuse an existing folder. A run ID may contain letters, digits, `.`, `_` and `-`, and must start with a letter or digit.
@@ -67,8 +67,15 @@ flowchart TD
 ```bash
 git clone https://github.com/MadeIH/Deepvariant-workflow-for-Escherichia-coli.git
 cd Deepvariant-workflow-for-Escherichia-coli
-conda env create -f environment.yml
+conda create --name dv-ecoli-repro --file conda-linux-64.lock
 conda activate dv-ecoli-repro
+```
+
+The lockfile installs the exact packages that were tested. To change a dependency, edit `environment.yml`, then rebuild the lockfile:
+
+```bash
+conda env create --name dv-ecoli-update --file environment.yml
+conda list --name dv-ecoli-update --explicit --md5 > conda-linux-64.lock
 ```
 
 ### 2. Run the synthetic test
@@ -118,7 +125,8 @@ Start with `runs/<RUN_ID>/report/summary_metrics_report.txt`. The **[Interpretat
 ```text
 .
 ├── config.sh                  # Versions, seeds, thresholds and paths
-├── environment.yml            # Conda environment (dv-ecoli-repro)
+├── environment.yml            # Direct dependencies and their versions
+├── conda-linux-64.lock        # Exact packages of the dv-ecoli-repro environment
 ├── run_all.sh                 # Runs every step into runs/<RUN_ID>/
 ├── global_summary.sh          # Builds the consolidated report
 ├── compare_runs.sh            # Checks two runs for identical results
