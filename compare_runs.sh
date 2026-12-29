@@ -34,14 +34,19 @@ compare_vcf_pair() {
     echo "[FAIL] ${label}: missing file(s): ${vcf_a} | ${vcf_b}"
     return 1
   fi
-  local n_a n_b
-  n_a="$(bcftools view -H "${vcf_a}" | wc -l)"
-  n_b="$(bcftools view -H "${vcf_b}" | wc -l)"
-  if diff -u <(bcftools view -H "${vcf_a}") <(bcftools view -H "${vcf_b}") >"${TMP_DIR}/vcf.diff"; then
-    echo "[PASS] ${label}: IDENTICAL (${n_a} variant records, headers ignored)"
+  # The records go to files so that a failure is seen: two commands that fail
+  # both print nothing, which looks identical.
+  local records_a="${TMP_DIR}/records.a" records_b="${TMP_DIR}/records.b"
+  if ! bcftools view -H "${vcf_a}" >"${records_a}" \
+    || ! bcftools view -H "${vcf_b}" >"${records_b}"; then
+    echo "[FAIL] ${label}: could not be read: ${vcf_a} | ${vcf_b}"
+    return 1
+  fi
+  if diff -u "${records_a}" "${records_b}" >"${TMP_DIR}/vcf.diff"; then
+    echo "[PASS] ${label}: IDENTICAL ($(wc -l < "${records_a}") variant records, headers ignored)"
     return 0
   else
-    echo "[FAIL] ${label}: DIFFERS (A=${n_a} records, B=${n_b} records)"
+    echo "[FAIL] ${label}: DIFFERS (A=$(wc -l < "${records_a}") records, B=$(wc -l < "${records_b}") records)"
     head -n 40 "${TMP_DIR}/vcf.diff"
     return 1
   fi
@@ -103,20 +108,27 @@ compare_synthetic_test() {
 }
 
 # fastp numeric summaries only: the reports also hold timestamps and paths.
+extract_fastp_metrics() {
+  jq '{before: .summary.before_filtering, after: .summary.after_filtering, filt: .filtering_result}
+      | if all(.[]; . != null) then . else error("not a fastp report") end' "$1"
+}
+
 compare_fastp_metrics() {
-  local json="report/test2_sra_real/${SRA_ID}_fastp.json"
-  local filter='{before: .summary.before_filtering, after: .summary.after_filtering, filt: .filtering_result}'
+  local label="Test 2 fastp QC metrics" json="report/test2_sra_real/${SRA_ID}_fastp.json"
+  local metrics_a="${TMP_DIR}/fastp.a" metrics_b="${TMP_DIR}/fastp.b"
   if [[ ! -f "${RUN_A}/${json}" || ! -f "${RUN_B}/${json}" ]]; then
-    echo "[FAIL] Test 2 fastp JSON missing"
-    FAILURES=$((FAILURES + 1))
-  elif diff -u <(jq "${filter}" "${RUN_A}/${json}") <(jq "${filter}" "${RUN_B}/${json}") \
-    >"${TMP_DIR}/fp.diff"; then
-    echo "[PASS] Test 2 fastp QC metrics: IDENTICAL"
+    echo "[FAIL] ${label}: missing file(s): ${RUN_A}/${json} | ${RUN_B}/${json}"
+  elif ! extract_fastp_metrics "${RUN_A}/${json}" >"${metrics_a}" \
+    || ! extract_fastp_metrics "${RUN_B}/${json}" >"${metrics_b}"; then
+    echo "[FAIL] ${label}: could not be read: ${RUN_A}/${json} | ${RUN_B}/${json}"
+  elif diff -u "${metrics_a}" "${metrics_b}" >"${TMP_DIR}/fp.diff"; then
+    echo "[PASS] ${label}: IDENTICAL"
+    return 0
   else
-    echo "[FAIL] Test 2 fastp QC metrics: DIFFERS"
+    echo "[FAIL] ${label}: DIFFERS"
     head -n 30 "${TMP_DIR}/fp.diff"
-    FAILURES=$((FAILURES + 1))
   fi
+  FAILURES=$((FAILURES + 1))
 }
 
 compare_sra_test() {
