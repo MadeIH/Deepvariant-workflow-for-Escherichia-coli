@@ -10,9 +10,13 @@ statements:
 import argparse
 import contextlib
 import io
+import os
 import random
 import sys
+import tempfile
+import time
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
 
 SCRIPTS_DIR = Path(__file__).resolve().parents[1] / "synthetic_test" / "scripts"
@@ -44,6 +48,19 @@ def mutate(seq, seed=42, **options):
     args = argparse.Namespace(**settings)
     with contextlib.redirect_stderr(io.StringIO()):
         return mutation.mutate_contig("contig", seq, args, random.Random(seed))
+
+
+def snp(pos0, ref, alt):
+    return {
+        "contig": "contig",
+        "pos0": pos0,
+        "vtype": "SNP",
+        "subtype": "TI",
+        "ref": ref,
+        "alt": alt,
+        "clustered": False,
+        "hp": 1,
+    }
 
 
 class LeftNormalizeTest(unittest.TestCase):
@@ -147,6 +164,45 @@ class MutateContigTest(unittest.TestCase):
         for v in variants:
             normalized = mutation.left_normalize(self.seq, v["pos0"], v["ref"], v["alt"])
             self.assertEqual(normalized, (v["pos0"], v["ref"], v["alt"]))
+
+
+class ApplyVariantsTest(unittest.TestCase):
+    """These checks must survive python3 -O."""
+
+    def test_overlapping_variants_are_rejected(self):
+        variants = [snp(1, "C", "T"), snp(1, "C", "A")]
+        with self.assertRaisesRegex(RuntimeError, "Overlapping"):
+            mutation.apply_variants("contig", "ACGT", variants)
+
+    def test_reference_mismatch_is_rejected(self):
+        with self.assertRaisesRegex(RuntimeError, "does not match"):
+            mutation.apply_variants("contig", "ACGT", [snp(1, "G", "A")])
+
+
+class TruthVcfDateTest(unittest.TestCase):
+    def setUp(self):
+        original = os.environ.get("TZ")
+        self.addCleanup(self._set_time_zone, original)
+
+    @staticmethod
+    def _set_time_zone(value):
+        if value is None:
+            os.environ.pop("TZ", None)
+        else:
+            os.environ["TZ"] = value
+        time.tzset()
+
+    def test_file_date_is_utc_in_any_time_zone(self):
+        # UTC-12 and UTC+14: at any hour, one of them is on another date.
+        for zone in ("AAA12", "BBB-14"):
+            self._set_time_zone(zone)
+            with tempfile.TemporaryDirectory() as folder:
+                path = Path(folder) / "truth.vcf"
+                before = datetime.now(timezone.utc).strftime("%Y%m%d")
+                mutation.write_vcf(path, [("contig", 4)], [])
+                after = datetime.now(timezone.utc).strftime("%Y%m%d")
+                lines = path.read_text().splitlines()
+            self.assertIn(lines[1], {f"##fileDate={before}", f"##fileDate={after}"})
 
 
 if __name__ == "__main__":
