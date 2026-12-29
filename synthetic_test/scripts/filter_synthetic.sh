@@ -60,18 +60,8 @@ echo "PASS records         : $(bcftools view -H -f PASS "${RAW_VCF}" | wc -l)"
 echo "RefCall records      : $(bcftools view -H -f RefCall "${RAW_VCF}" | wc -l)"
 echo "Heterozygous calls   : $(bcftools view -H -g het "${RAW_VCF}" | wc -l)"
 
-echo "--- Filtering (PASS, FMT/DP>=${FILTER_MIN_DP}, FMT/GQ>=${FILTER_MIN_GQ}) ---"
-bcftools view \
-  -f PASS \
-  -i "FMT/DP>=${FILTER_MIN_DP} && FMT/GQ>=${FILTER_MIN_GQ}" \
-  "${RAW_VCF}" \
-  -Oz -o "${FILT_VCF}"
-tabix -f -p vcf "${FILT_VCF}"
-
-echo "--- Enforcing haploid ploidy (ploidy=1) ---"
-bcftools +fixploidy "${FILT_VCF}" \
-  -Oz -o "${HAP_VCF}" -- -f 1
-tabix -f -p vcf "${HAP_VCF}"
+filter_calls "${RAW_VCF}" "${FILT_VCF}"
+make_calls_haploid "${FILT_VCF}" "${HAP_VCF}"
 
 echo "--- Summary statistics (bcftools stats) ---"
 bcftools stats -F "${REF_FASTA}" "${HAP_VCF}" > "${STATS_TXT}"

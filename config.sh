@@ -88,6 +88,8 @@ FILTER_MIN_GQ="${FILTER_MIN_GQ:-20}"
 BCFTOOLS_MIN_QUAL="${BCFTOOLS_MIN_QUAL:-20}"
 
 # --- Shared helper functions --------------------------------------------------
+# shellcheck source=lib/alignments.sh
+source "${PROJECT_DIR}/lib/alignments.sh"
 # shellcheck source=lib/cache.sh
 source "${PROJECT_DIR}/lib/cache.sh"
 # shellcheck source=lib/cli.sh
@@ -96,6 +98,8 @@ source "${PROJECT_DIR}/lib/cli.sh"
 source "${PROJECT_DIR}/lib/deepvariant.sh"
 # shellcheck source=lib/paths.sh
 source "${PROJECT_DIR}/lib/paths.sh"
+# shellcheck source=lib/variants.sh
+source "${PROJECT_DIR}/lib/variants.sh"
 
 require_tools() {
   local missing=0 tool

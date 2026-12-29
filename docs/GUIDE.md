@@ -26,7 +26,7 @@ DeepVariant turns the reads around each candidate site into an image-like *pileu
 Its pretrained models learned from **diploid human genomes**, where a site can be homozygous reference (`0/0`), heterozygous (`0/1`) or homozygous alternate (`1/1`). The *E. coli* chromosome is **haploid**, so `0/1` is not a valid genotype for it. The pipeline handles this in two steps:
 
 1. `--haploid_contigs` tells DeepVariant not to consider heterozygous probabilities on the listed contigs. The names are read from the reference `.fai`, so they always match.
-2. `bcftools +fixploidy` rewrites the remaining genotypes from diploid to haploid notation (`1/1` becomes `1`).
+2. `bcftools +fixploidy` rewrites the remaining genotypes from diploid to haploid notation (`1/1` becomes `1`). The same step drops the `PL` field, whose diploid values are not valid for a haploid genotype, and any alternate allele that DeepVariant considered but did not call. The raw VCF keeps both.
 
 Neither step retrains the model or adds bacterial knowledge to it. They also have a side effect that matters throughout this guide: **a site with mixed reads can no longer appear as heterozygous.** The mixture has to be found through the allele fraction (`VAF`) and the `RefCall` records.
 
@@ -71,7 +71,7 @@ Confirm that the run is complete and the data are sound. A problem here invalida
 
 ### Did the run finish?
 
-Open `runs/<RUN_ID>/run_metadata.txt`. A complete run ends with `STATUS : SUCCESS`. A failed run ends with `STATUS : FAILED`, and a run stopped by Ctrl-C, `kill` or a closed terminal ends with `STATUS : INTERRUPTED`. Both name the step, whose output is in `logs/<step>.log`. **If there is no `STATUS` line, the run is still in progress or was killed with no chance to record it (`kill -9`, power loss); treat it as incomplete.**
+Open `runs/<RUN_ID>/run_metadata.txt`. A complete run ends with `STATUS : SUCCESS`. A failed run ends with `STATUS : FAILED`, and a run stopped by Ctrl-C, `kill` or a closed terminal ends with `STATUS : INTERRUPTED`. A run also fails if no read maps to the reference. Both states name the step, whose output is in `logs/<step>.log`. **If there is no `STATUS` line, the run is still in progress or was killed with no chance to record it (`kill -9`, power loss); treat it as incomplete.**
 
 The `TESTS` line shows which tests the run included, and `Run Parameters` lists every setting it used. `global_summary.sh --run-dir` reads them back, so a report can be rebuilt without repeating them.
 
@@ -196,7 +196,7 @@ Record a decision for each site (keep, mask or discard) and the reason for it.
 
 ### Normalization and remaining differences
 
-The same indel can often be written at more than one position. Without a common notation, one variant could be counted as two disagreements. `global_summary.sh` therefore runs `bcftools norm -m -any -f <reference>` on both call sets before intersecting them. This splits multiallelic sites and left-aligns indels.
+The same indel can often be written at more than one position. Without a common notation, one variant could be counted as two disagreements. `global_summary.sh` therefore runs `bcftools norm -m -any -f <reference>` on both call sets before intersecting them. It does the same with the calls and the truth set of Test 1. This splits multiallelic sites and left-aligns indels.
 
 The three files above contain the normalized records. An indel may therefore appear there at a different position than in `SRR2584863_dv.haploid.vcf.gz`, which keeps DeepVariant's original notation.
 

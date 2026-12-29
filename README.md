@@ -129,13 +129,15 @@ Start with `runs/<RUN_ID>/report/summary_metrics_report.txt`. The **[Interpretat
 ├── global_summary.sh          # Builds the consolidated report
 ├── compare_runs.sh            # Checks two runs for identical results
 ├── lib/
+│   ├── alignments.sh          # Checks on alignments
 │   ├── cache.sh               # Locking and atomic installation of cached files
 │   ├── checksums.sh           # Input hashes of a run
 │   ├── cli.sh                 # Command line validation
 │   ├── deepvariant.sh         # DeepVariant image, input mounts and container
 │   ├── paths.sh               # Path resolution
 │   ├── run_metadata.sh        # Scope and settings of a run, written and read back
-│   └── steps.sh               # Step execution, failures and signals
+│   ├── steps.sh               # Step execution, failures and signals
+│   └── variants.sh            # From DeepVariant calls to the final haploid calls
 ├── .github/workflows/ci.yml   # ShellCheck, regression and unit tests
 ├── docs/
 │   ├── GUIDE.md               # How to interpret the results
