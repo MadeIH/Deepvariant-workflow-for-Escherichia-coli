@@ -12,6 +12,7 @@ import contextlib
 import io
 import os
 import random
+import subprocess
 import sys
 import tempfile
 import time
@@ -61,6 +62,46 @@ def snp(pos0, ref, alt):
         "clustered": False,
         "hp": 1,
     }
+
+
+class ReadFastaTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+
+    def write(self, text):
+        path = self.folder / "ref.fasta"
+        path.write_text(text)
+        return path
+
+    def test_records_are_named_by_the_first_word_and_upper_cased(self):
+        path = self.write("> one description\nacg\n\nTN\n>two\nGG\n")
+        self.assertEqual(
+            mutation.read_fasta(path), [("one", "ACGTN"), ("two", "GG")]
+        )
+
+    def test_sequence_before_the_first_header_is_rejected(self):
+        path = self.write("ACGT\n>a\nGGGG\n")
+        with self.assertRaisesRegex(ValueError, "line 1: sequence before"):
+            mutation.read_fasta(path)
+
+    def test_header_without_a_name_is_rejected(self):
+        for header in (">", ">   "):
+            path = self.write(f">a\nGGGG\n{header}\nACGT\n")
+            with self.assertRaisesRegex(ValueError, "line 3: header without a name"):
+                mutation.read_fasta(path)
+
+    def test_command_line_reports_a_bad_file_without_a_traceback(self):
+        script = SCRIPTS_DIR / "artificialmutation.py"
+        result = subprocess.run(
+            [sys.executable, str(script), "-r", str(self.write(">\nACGT\n")),
+             "-o", str(self.folder / "mutant.fasta"),
+             "-v", str(self.folder / "truth.vcf")],
+            capture_output=True, text=True, check=False,
+        )
+        self.assertEqual(result.returncode, 1)
+        self.assertTrue(result.stderr.startswith("ERROR: "), result.stderr)
 
 
 class LeftNormalizeTest(unittest.TestCase):

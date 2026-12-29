@@ -42,19 +42,30 @@ class Variant(TypedDict):
 
 
 def read_fasta(path: StrPath) -> list[tuple[str, str]]:
+    """Return (name, upper-case sequence) for each record.
+
+    Raises ValueError for input that would otherwise be dropped or misread.
+    """
     records: list[tuple[str, str]] = []
     name: str | None = None
     chunks: list[str] = []
     with open(path, "r") as fh:
-        for line in fh:
+        for number, line in enumerate(fh, start=1):
             line = line.strip()
             if not line:
                 continue
             if line.startswith(">"):
                 if name is not None:
                     records.append((name, "".join(chunks).upper()))
-                name = line[1:].split()[0]
+                words = line[1:].split()
+                if not words:
+                    raise ValueError(f"{path}, line {number}: header without a name")
+                name = words[0]
                 chunks = []
+            elif name is None:
+                raise ValueError(
+                    f"{path}, line {number}: sequence before the first '>' header"
+                )
             else:
                 chunks.append(line)
         if name is not None:
@@ -476,7 +487,10 @@ def main() -> None:
         sys.exit("ERROR: --ins-frac and --del-frac must be >= 0 and sum to <= 1.0.")
 
     rng = random.Random(args.seed)
-    records = read_fasta(args.ref)
+    try:
+        records = read_fasta(args.ref)
+    except ValueError as error:
+        sys.exit(f"ERROR: {error}")
     if not records:
         sys.exit("ERROR: No sequences found in FASTA file.")
 
