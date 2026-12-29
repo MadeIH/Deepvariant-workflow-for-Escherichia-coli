@@ -47,7 +47,7 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-require_tools bcftools samtools
+require_tools bcftools samtools python3
 
 BAM_FILE="${BAM_FILE:-${OUT_DIR}/${ACCESSION}.sorted.bam}"
 RAW_VCF="${OUT_DIR}/${ACCESSION}_dv.vcf.gz"
@@ -80,15 +80,23 @@ IGV_BATCH="${REVIEW_DIR}/${ACCESSION}_igv_batch.txt"
 QFMT='%CHROM\t%POS\t%REF\t%ALT\t%QUAL\t%FILTER\t[%GT\t%DP\t%GQ\t%AD\t%VAF]\n'
 
 # --- Site table with BAM mean MAPQ and MAPQ=0 read counts ---------------------
-echo -e "CATEGORY\tCHROM\tPOS\tREF\tALT\tQUAL\tFILTER\tGT\tDP\tGQ\tAD\tVAF\tMEAN_MAPQ\tMAPQ0_READS" > "${REVIEW_TSV}"
+TMP_DIR="$(mktemp -d)"
+trap 'rm -rf "${TMP_DIR}"' EXIT
+SITES="${TMP_DIR}/sites.tsv"
 {
   bcftools query -i 'FMT/VAF<0.85' -f "PASS_lowVAF\t${QFMT}" "${HAP_VCF}"
   bcftools query -i "FILTER=\"RefCall\" && FMT/DP>=${FILTER_MIN_DP} && FMT/VAF>=0.20 && FMT/VAF<=0.80" \
     -f "RefCall_midVAF\t${QFMT}" "${RAW_VCF}"
-} | while IFS=$'\t' read -r cat chrom pos rest; do
-      mapq="$(samtools view "${BAM_ABS}" "${chrom}:${pos}-${pos}" | awk '{s+=$5; n++; if($5==0) z++} END{printf "%.1f\t%d", (n?s/n:0), z+0}')"
-      echo -e "${cat}\t${chrom}\t${pos}\t${rest}\t${mapq}"
-    done >> "${REVIEW_TSV}"
+} > "${SITES}"
+
+echo -e "CATEGORY\tCHROM\tPOS\tREF\tALT\tQUAL\tFILTER\tGT\tDP\tGQ\tAD\tVAF\tMEAN_MAPQ\tMAPQ0_READS" > "${REVIEW_TSV}"
+# One pass over the reads that cover any site. samtools rejects an empty region
+# list, so there is nothing to read without sites.
+if [[ -s "${SITES}" ]]; then
+  awk 'BEGIN{FS=OFS="\t"} {print $2, $3-1, $3}' "${SITES}" > "${TMP_DIR}/sites.bed"
+  samtools view -M -L "${TMP_DIR}/sites.bed" "${BAM_ABS}" \
+    | python3 "${SCRIPT_DIR}/site_mapq.py" "${SITES}" >> "${REVIEW_TSV}"
+fi
 
 N_SITES=$(( $(wc -l < "${REVIEW_TSV}") - 1 ))
 

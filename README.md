@@ -138,7 +138,8 @@ Start with `runs/<RUN_ID>/report/summary_metrics_report.txt`. The **[Interpretat
 │   └── steps.sh               # Step execution, failures and signals
 ├── .github/workflows/ci.yml   # ShellCheck, regression and unit tests
 ├── docs/
-│   └── GUIDE.md
+│   ├── GUIDE.md               # How to interpret the results
+│   └── ADR-001-orchestrator-scope.md  # Why the orchestrator is Bash
 ├── synthetic_test/
 │   ├── scripts/               # Test 1 steps and the SNP injector
 │   └── input/                 # K-12 genome; the 100 kb trim is created here
@@ -147,7 +148,7 @@ Start with `runs/<RUN_ID>/report/summary_metrics_report.txt`. The **[Interpretat
 │   └── input/                 # REL606 genome; indexes and SRA reads are cached here
 ├── tests/
 │   ├── test_regressions.sh    # Fast script tests; no Docker image needed
-│   ├── test_artificialmutation.py  # Unit tests for the SNP injector
+│   ├── test_*.py              # Unit tests for the Python helpers
 │   ├── cases/                 # Test functions, grouped by topic
 │   └── fixtures/              # Generator for the test inputs
 └── runs/<RUN_ID>/             # Created at run time, not part of the repository
@@ -194,7 +195,7 @@ Regression tests for the Bash scripts:
 ./tests/test_regressions.sh
 ```
 
-Unit tests for the SNP injector, standard library only:
+Unit tests for the Python helpers, standard library only:
 
 ```bash
 python3 -m unittest discover --start-directory tests
@@ -209,6 +210,7 @@ python3 -m unittest discover --start-directory tests
 - **Agreement is not truth.** Test 2 has no truth set. DeepVariant and `bcftools` also read the same BAM, so they can share alignment errors.
 - **The callers are filtered differently.** Both call sets are normalized with `bcftools norm` before they are compared, but their quality filters are not equivalent. The guide explains [how to read the remaining differences](docs/GUIDE.md#normalization-and-remaining-differences).
 - **One sample, one close reference.** Results do not transfer automatically to other strains, coverages or more distant references.
+- **One machine, no resume.** Bash runs the steps one after another, and a failed run starts over. [ADR-001](docs/ADR-001-orchestrator-scope.md) records why, and when to move to a workflow manager.
 
 ## Roadmap
 
