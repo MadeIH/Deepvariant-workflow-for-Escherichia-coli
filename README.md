@@ -48,6 +48,8 @@ flowchart TD
 | **Reads** | Simulated 2×150 bp (`wgsim`) | `SRR2584863`, Illumina 2×150 bp |
 | **Evidence** | TP, FP, FN, precision, recall and F1 | Concordance, allele fractions and manual review; no truth set |
 
+The real sample is clone REL7179B of the Long-Term Evolution Experiment (LTEE) with *E. coli*, isolated from population Ara-3 after 15,000 generations. REL606 is the ancestor of the experiment. [The guide](docs/GUIDE.md#the-sample-of-test-2) gives its archive records.
+
 ## Engineering and reproducibility highlights
 
 - **Pinned software.** `environment.yml` fixes the version of every tool it lists, and `conda-linux-64.lock` fixes every package, their dependencies included. `config.sh` pins the DeepVariant image by SHA256 digest, so a moved tag cannot change the caller.
@@ -210,25 +212,63 @@ python3 -m unittest discover --start-directory tests
 ## Scope and caveats
 
 - **No diploid control.** The pipeline does not run DeepVariant without `--haploid_contigs`, so the effect of that option is taken from its documentation, not measured here.
-- **The synthetic test checks mechanics, not real-world accuracy.** It contains SNPs only, and `wgsim` does not reproduce the systematic errors of a real sequencer.
-- **Agreement is not truth.** Test 2 has no truth set. DeepVariant and `bcftools` also read the same BAM, so they can share alignment errors.
+- **The synthetic test checks mechanics, not real-world accuracy.** It contains SNPs only. `wgsim` does not reproduce the systematic errors of a real sequencer, and it gives every base the same quality, although base quality is one of the inputs of DeepVariant.
+- **Small variants only.** DeepVariant and `bcftools` look for SNPs and short indels. Large deletions, new copies of mobile elements and rearrangements are out of scope, and the report does not list them although this sample has some. The guide shows [where to look](docs/GUIDE.md#structural-changes-are-not-reported).
+- **Agreement is not truth.** Test 2 does not use a truth set. DeepVariant and `bcftools` also read the same BAM, so they can share alignment errors.
 - **Repeats are counted apart.** Short reads cannot be placed with certainty in about 3.5% of an *E. coli* genome. Calls there are marked `Repeat` and left out of the counts, because agreement between callers does not confirm them either.
 - **The callers are filtered differently.** Both call sets are normalized with `bcftools norm` before they are compared, but their quality filters are not equivalent. The guide explains [how to read the remaining differences](docs/GUIDE.md#normalization-and-remaining-differences).
 - **One sample, one close reference.** Results do not transfer automatically to other strains, coverages or more distant references.
+- **Reproducibility was checked on one machine.** Repeated runs give identical records there, with 1, 2 or 4 shards in Test 1, and on the real sample also with the neural networks limited to the AVX2 instructions of older processors. No run on a different computer has been compared yet.
 - **One machine, no resume.** Bash runs the steps one after another, and a failed run starts over. [ADR-001](docs/ADR-001-orchestrator-scope.md) records why, and when to move to a workflow manager.
+
+## Related work
+
+DeepVariant has been evaluated on bacteria before, with earlier versions:
+
+- **Bush et al. (2020)** [[2]](#references) compared 209 pipelines on real Illumina reads of bacteria. One that used DeepVariant had the highest mean precision, but comparatively low recall. The authors expected to have underestimated DeepVariant: its model was trained on human data, and there were not enough bacterial truth sets to train another.
+- **Hall et al. (2024)** [[4]](#references) compared callers on Oxford Nanopore reads of 14 bacterial species. With the most accurate basecalling model, Clair3 and DeepVariant beat the traditional callers, and even Illumina sequencing.
+- **Olson et al. (2015)** [[5]](#references) reviewed how to evaluate variant callers on microbes. They recommend validating a caller on microbial data even if it was validated on human data, repeating simulations with different seeds, and reporting the uncertainty of each metric.
+
+This repository looks at DeepVariant 1.10.0 in haploid mode, with Illumina reads of *E. coli*, and at whether its results can be reproduced.
 
 ## Roadmap
 
 - [ ] Add a control run without `--haploid_contigs`
 - [ ] Add indels to the synthetic benchmark (`artificialmutation.py --with-indels` already generates them)
 - [ ] Compare against Snippy, FreeBayes and GATK
+- [ ] Publish a release with a DOI
 
+## How to cite
+
+Use **Cite this repository** on GitHub, which reads [`CITATION.cff`](CITATION.cff), and give the commit you ran (`git rev-parse HEAD`), because there is no release with a DOI yet. Please cite the tools and the data too:
+
+| Used for | Tool or data | Reference |
+| --- | --- | --- |
+| Variant calling | DeepVariant | [[1]](#references) |
+| Variant calling, BAM and VCF files | BCFtools and SAMtools | [[6]](#references) |
+| Alignment | BWA-MEM | [[7]](#references) |
+| Quality control | fastp | [[8]](#references) |
+| Manual review | IGV | [[9]](#references) |
+| Read simulation | wgsim | <https://github.com/lh3/wgsim> |
+| Download of the reads | SRA Toolkit | <https://github.com/ncbi/sra-tools> |
+| Reference of Test 1 | K-12 MG1655, `NC_000913.3` | [[10]](#references) |
+| Reference of Test 2 | B REL606, `CP000819.1` | [[11]](#references) |
+| Reads of Test 2 | `SRR2584863` | [[3]](#references) |
+| Repeats of a genome | The rule behind `lib/find_repeats.py` | [[3]](#references) |
 
 ## References
 
 1. Poplin, R., et al. (2018). A universal SNP and small-indel variant caller using deep neural networks. *Nature Biotechnology*, 36(10), 983–987. <https://doi.org/10.1038/nbt.4235>
 2. Bush, S. J., et al. (2020). Genomic diversity affects the accuracy of bacterial single-nucleotide polymorphism-calling pipelines. *GigaScience*, 9(2), giaa007. <https://doi.org/10.1093/gigascience/giaa007>
 3. Tenaillon, O., et al. (2016). Tempo and mode of genome evolution in a 50,000-generation experiment. *Nature*, 536(7615), 165–170. <https://doi.org/10.1038/nature18959>
+4. Hall, M. B., et al. (2024). Benchmarking reveals superiority of deep learning variant callers on bacterial nanopore sequence data. *eLife*, 13, RP98300. <https://doi.org/10.7554/eLife.98300>
+5. Olson, N. D., et al. (2015). Best practices for evaluating single nucleotide variant calling methods for microbial genomics. *Frontiers in Genetics*, 6, 235. <https://doi.org/10.3389/fgene.2015.00235>
+6. Danecek, P., et al. (2021). Twelve years of SAMtools and BCFtools. *GigaScience*, 10(2), giab008. <https://doi.org/10.1093/gigascience/giab008>
+7. Li, H. (2013). Aligning sequence reads, clone sequences and assembly contigs with BWA-MEM. *arXiv*. <https://doi.org/10.48550/arXiv.1303.3997>
+8. Chen, S., et al. (2018). fastp: an ultra-fast all-in-one FASTQ preprocessor. *Bioinformatics*, 34(17), i884–i890. <https://doi.org/10.1093/bioinformatics/bty560>
+9. Robinson, J. T., et al. (2011). Integrative genomics viewer. *Nature Biotechnology*, 29(1), 24–26. <https://doi.org/10.1038/nbt.1754>
+10. Blattner, F. R., et al. (1997). The complete genome sequence of *Escherichia coli* K-12. *Science*, 277(5331), 1453–1462. <https://doi.org/10.1126/science.277.5331.1453>
+11. Jeong, H., et al. (2009). Genome sequences of *Escherichia coli* B strains REL606 and BL21(DE3). *Journal of Molecular Biology*, 394(4), 644–652. <https://doi.org/10.1016/j.jmb.2009.09.052>
 
 ## License
 
