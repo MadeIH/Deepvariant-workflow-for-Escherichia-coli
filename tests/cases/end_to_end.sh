@@ -2,16 +2,19 @@
 # The whole pipeline, offline: real tools on a small genome, with a DeepVariant
 # stub. Sourced by test_regressions.sh.
 
-# Create the two caches: a genome, and reads of a mutated copy of it that take
-# the place of the SRA sample <name>.
+# Create the two caches: a genome, by default the one of the fixtures, and reads
+# of a mutated copy of it that take the place of the SRA sample <name>.
 create_pipeline_inputs() {
-  local name="$1" fixture="${WORK_DIR}/fixture"
+  local name="$1" genome="${2:-}" fixture="${WORK_DIR}/fixture"
   mkdir -p "${fixture}" "${WORK_DIR}/syn_cache" "${WORK_DIR}/sra_cache"
-  python3 "${REPO_DIR}/tests/fixtures/generate_fixtures.py" "${fixture}"
-  cp "${fixture}/reference.fasta" "${WORK_DIR}/syn_cache/${SYN_REF_ACCESSION}.fasta"
-  cp "${fixture}/reference.fasta" "${WORK_DIR}/sra_cache/${SRA_REF_NAME}"
+  if [[ -z "${genome}" ]]; then
+    genome="${fixture}/reference.fasta"
+    python3 "${REPO_DIR}/tests/fixtures/generate_fixtures.py" "${fixture}"
+  fi
+  cp "${genome}" "${WORK_DIR}/syn_cache/${SYN_REF_ACCESSION}.fasta"
+  cp "${genome}" "${WORK_DIR}/sra_cache/${SRA_REF_NAME}"
   python3 "${REPO_DIR}/synthetic_test/scripts/artificialmutation.py" \
-    -r "${fixture}/reference.fasta" -o "${fixture}/sample.fasta" \
+    -r "${genome}" -o "${fixture}/sample.fasta" \
     -v "${fixture}/sample.vcf" --density 8 --seed 7 >/dev/null
   wgsim -N 200 -1 100 -2 100 -d 250 -s 20 -r 0 -R 0 -X 0 -e 0.002 -S 7 \
     "${fixture}/sample.fasta" "${fixture}/r1.fq" "${fixture}/r2.fq" >/dev/null 2>&1

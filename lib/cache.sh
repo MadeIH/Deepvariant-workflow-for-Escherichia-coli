@@ -9,7 +9,7 @@
 # ==============================================================================
 
 CACHE_LOCK_NAME=".cache.lock"
-REFERENCE_INDEX_EXTENSIONS=(fai amb ann bwt pac sa)
+REFERENCE_INDEX_EXTENSIONS=(fai amb ann bwt pac sa repeats.bed)
 # Holds the SHA256 of the FASTA that the indexes were built from.
 REFERENCE_INDEX_STAMP="indexed.sha256"
 
@@ -60,11 +60,13 @@ reference_indexes_current() {
   [[ -f "${stamp}" && "$(cat "${stamp}")" == "$(fasta_checksum "${fasta}")" ]]
 }
 
-# Build the SAMtools and BWA indexes of <fasta> as <prefix>.<extension>.
+# Build the SAMtools and BWA indexes of <fasta>, and the list of its repeats, as
+# <prefix>.<extension>.
 build_reference_indexes() {
   local fasta="$1" prefix="$2"
   samtools faidx "${fasta}" --fai-idx "${prefix}.fai"
   bwa index -p "${prefix}" "${fasta}"
+  python3 "${PROJECT_DIR}/lib/find_repeats.py" "${fasta}" > "${prefix}.repeats.bed"
   fasta_checksum "${fasta}" > "${prefix}.${REFERENCE_INDEX_STAMP}"
 }
 
@@ -85,7 +87,7 @@ ensure_reference_indexes() {
     return 0
   fi
   require_writable_cache "The index of ${fasta}"
-  echo "Building SAMtools and BWA indexes for ${fasta}..."
+  echo "Building the indexes of ${fasta}..."
   staged="${CACHE_SCRATCH}/$(basename "${fasta}")"
   build_reference_indexes "${fasta}" "${staged}"
   install_reference_indexes "${staged}" "${fasta}"

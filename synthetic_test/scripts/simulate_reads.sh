@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# Test 1 - Step 2: Inject controlled SNPs (artificialmutation.py, --seed 42)
-# and simulate paired-end Illumina reads with wgsim (-S 42).
+# Test 1 - Step 2: Inject controlled SNPs (artificialmutation.py, --seed 42),
+# mark those in repeats as the calls will be, and simulate paired-end Illumina
+# reads with wgsim (-S 42).
 #
 # Usage:
 #   ./simulate_reads.sh [--ref FASTA] [--induced-dir DIR] [--wgsim-dir DIR]
@@ -38,16 +39,19 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-require_tools python3 wgsim gzip
+require_tools python3 bcftools wgsim gzip
 
-if [[ ! -f "${REF_FASTA}" ]]; then
-  echo "ERROR: Reference FASTA not found: ${REF_FASTA}" >&2
-  exit 1
-fi
+for f in "${REF_FASTA}" "${REF_FASTA}.repeats.bed"; do
+  if [[ ! -f "${f}" ]]; then
+    echo "ERROR: Required file not found: ${f}" >&2
+    exit 1
+  fi
+done
 
 mkdir -p "${INDUCED_DIR}" "${WGSIM_DIR}"
 
 MUTANT_FASTA="${INDUCED_DIR}/ecoli_mutant.fasta"
+PLANTED_VCF="${INDUCED_DIR}/planted.vcf"
 TRUTH_VCF="${INDUCED_DIR}/truth.raw.vcf"
 R1_RAW="${WGSIM_DIR}/reads_R1.fastq"
 R2_RAW="${WGSIM_DIR}/reads_R2.fastq"
@@ -56,11 +60,12 @@ echo "=== Injecting synthetic mutations (seed=${MUT_SEED}, density=${MUT_DENSITY
 python3 "${SCRIPT_DIR}/artificialmutation.py" \
   -r "${REF_FASTA}" \
   -o "${MUTANT_FASTA}" \
-  -v "${TRUTH_VCF}" \
+  -v "${PLANTED_VCF}" \
   --density "${MUT_DENSITY}" \
   --titv "${MUT_TITV}" \
   --cluster-prob "${MUT_CLUSTER_PROB}" \
   --seed "${MUT_SEED}"
+mark_repeats "${REF_FASTA}" -Ov -o "${TRUTH_VCF}" "${PLANTED_VCF}"
 
 echo "=== Simulating paired-end reads with wgsim (seed=${WGSIM_SEED}, N=${WGSIM_PAIRS}, len=${WGSIM_READ_LEN}, d=${WGSIM_INSERT_MEAN}, s=${WGSIM_INSERT_SD}, e=${WGSIM_ERROR_RATE}) ==="
 wgsim \

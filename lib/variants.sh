@@ -4,13 +4,23 @@
 # tests. Sourced by config.sh, which defines the thresholds.
 # ==============================================================================
 
-# Keep the PASS calls of <raw_vcf> that reach the thresholds, as <out_vcf>.
+# Set FILTER to Repeat for the calls that lie in a repeat of <ref>, and to PASS
+# for the rest. They are kept, but counted apart: short reads cannot be placed
+# there with certainty. The other arguments go to bcftools.
+mark_repeats() {
+  local ref="$1"
+  shift
+  bcftools filter --mask-file "${ref}.repeats.bed" --soft-filter Repeat "$@"
+}
+
+# Keep the PASS calls of <raw_vcf> that reach the thresholds, as <out_vcf>, and
+# mark those that lie in a repeat of <ref>.
 filter_calls() {
-  local raw_vcf="$1" out_vcf="$2"
+  local raw_vcf="$1" ref="$2" out_vcf="$3"
   echo "--- Filtering (PASS, FMT/DP>=${FILTER_MIN_DP}, FMT/GQ>=${FILTER_MIN_GQ}) ---"
   bcftools view -f PASS \
-    -i "FMT/DP>=${FILTER_MIN_DP} && FMT/GQ>=${FILTER_MIN_GQ}" \
-    -Oz -o "${out_vcf}" "${raw_vcf}"
+    -i "FMT/DP>=${FILTER_MIN_DP} && FMT/GQ>=${FILTER_MIN_GQ}" -Ou "${raw_vcf}" \
+    | mark_repeats "${ref}" -Oz -o "${out_vcf}"
   tabix -f -p vcf "${out_vcf}"
 }
 

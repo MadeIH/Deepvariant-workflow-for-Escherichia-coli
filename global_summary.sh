@@ -113,15 +113,28 @@ have() {
   return "${ok}"
 }
 
-# Split multiallelic sites and left-align indels so that equivalent variants
-# from different callers have the same representation.
+# Split multiallelic sites and blocks of neighbouring changes, and left-align
+# indels, so that equivalent variants from different callers have the same
+# representation. Without --atom-overlaps, a block with two changes at one base
+# would add an extra "*" allele to each.
 normalize_vcf() {
   local ref="$1" in_vcf="$2" out_vcf="$3"
-  bcftools norm -m -any -f "${ref}" -Oz -o "${out_vcf}" "${in_vcf}"
+  bcftools norm -m -any --atomize --atom-overlaps . -f "${ref}" \
+    -Oz -o "${out_vcf}" "${in_vcf}"
   tabix -f -p vcf "${out_vcf}"
 }
 
 count_records() { bcftools view -H "$@" | wc -l; }
+
+# Calls that are not in a repeat have PASS, or no FILTER value at all in the
+# bcftools calls of runs made before repeats were marked.
+count_outside_repeats() { count_records -f PASS,. "$1"; }
+
+count_in_repeats() { echo "$(( $(count_records "$1") - $(count_outside_repeats "$1") ))"; }
+
+in_repeats_line() {
+  printf '  %-34s %s\n' "in repeats, not counted above:" "$(count_in_repeats "$1")"
+}
 
 sn_block() {
   awk -F'\t' '$1=="SN"{printf "  %-34s %s\n", $3, $4}' "$1"
@@ -130,7 +143,7 @@ sn_block() {
 tstv() { awk -F'\t' '$1=="TSTV"{print $5; exit}' "$1"; }
 
 vaf_stats() {
-  bcftools query -f '[%VAF\n]' "$1" | awk '$1!="."' | sort -g | awk '
+  bcftools query -i 'FILTER="PASS"' -f '[%VAF\n]' "$1" | awk '$1!="."' | sort -g | awk '
     {a[NR]=$1}
     END{
       if (NR==0) { print "  (no variants)"; exit }
@@ -168,7 +181,7 @@ SYN_TRUTH_GZ="${REP1}/truth.vcf.gz"
 BENCH_TSV="${BENCH_DIR}/benchmark_metrics.tsv"
 
 if have "${SYN_HAP_VCF}" "${SYN_REF}"; then
-  bcftools stats -F "${SYN_REF}" "${SYN_HAP_VCF}" > "${SYN_STATS_OUT}"
+  bcftools stats -f PASS -F "${SYN_REF}" "${SYN_HAP_VCF}" > "${SYN_STATS_OUT}"
   { echo -e "${VAR_HEADER}"; bcftools query -f "${VAR_QFMT}" "${SYN_HAP_VCF}"; } > "${SYN_VARS_TSV}"
 fi
 
@@ -265,12 +278,14 @@ fi
   if [[ -f "${SYN_STATS_OUT}" ]]; then
     echo "Final haploid VCF (bcftools stats):"
     sn_block "${SYN_STATS_OUT}"
+    in_repeats_line "${SYN_HAP_VCF}"
     echo "  Ti/Tv                              $(tstv "${SYN_STATS_OUT}")"
     echo "VAF distribution (final variants):"
     vaf_stats "${SYN_HAP_VCF}"
   fi
   if [[ -f "${SYN_TRUTH_GZ}" ]]; then
-    echo "Induced variants (truth): $(count_records "${SYN_TRUTH_GZ}")"
+    echo "Induced variants (truth): $(count_outside_repeats "${SYN_TRUTH_GZ}")"
+    in_repeats_line "${SYN_TRUTH_GZ}"
   fi
   if [[ -f "${BENCH_TSV}" ]]; then
     echo "Benchmark vs truth (exact CHROM/POS/REF/ALT match):"
@@ -302,9 +317,10 @@ fi
   fi
   if [[ -f "${SRA_HAP_VCF}" ]]; then
     TMP_STATS="${TMP_DIR}/sra_hap.stats"
-    bcftools stats -F "${SRA_REF}" "${SRA_HAP_VCF}" > "${TMP_STATS}"
+    bcftools stats -f PASS -F "${SRA_REF}" "${SRA_HAP_VCF}" > "${TMP_STATS}"
     echo "Filtered haploid VCF (PASS, DP>=${FILTER_MIN_DP}, GQ>=${FILTER_MIN_GQ}) - bcftools stats:"
     sn_block "${TMP_STATS}"
+    in_repeats_line "${SRA_HAP_VCF}"
     echo "  Ti/Tv                              $(tstv "${TMP_STATS}")"
     echo "VAF distribution (filtered PASS variants):"
     vaf_stats "${SRA_HAP_VCF}"
@@ -318,9 +334,12 @@ fi
   echo ""
   echo "[DEEPVARIANT VS BCFTOOLS CONCORDANCE (${SRA_ID})]"
   if [[ -d "${CMP_DIR}" ]]; then
-    echo "  DeepVariant only : $(count_records "${CMP_DIR}/only_deepvariant.vcf")"
-    echo "  bcftools only    : $(count_records "${CMP_DIR}/only_bcftools.vcf")"
-    echo "  Shared           : $(count_records "${CMP_DIR}/shared.vcf")"
+    echo "  DeepVariant only : $(count_outside_repeats "${CMP_DIR}/only_deepvariant.vcf")"
+    echo "  bcftools only    : $(count_outside_repeats "${CMP_DIR}/only_bcftools.vcf")"
+    echo "  Shared           : $(count_outside_repeats "${CMP_DIR}/shared.vcf")"
+    echo "  In repeats, not counted above: $(count_in_repeats "${CMP_DIR}/shared.vcf") shared," \
+      "$(count_in_repeats "${CMP_DIR}/only_deepvariant.vcf") DeepVariant only," \
+      "$(count_in_repeats "${CMP_DIR}/only_bcftools.vcf") bcftools only"
   else
     echo "  Not available: requires ${SRA_HAP_VCF}, ${SRA_BCF_VCF} and ${SRA_REF}"
   fi

@@ -44,7 +44,7 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-require_tools curl samtools bwa prefetch fasterq-dump gzip flock sha256sum
+require_tools curl samtools bwa python3 prefetch fasterq-dump gzip flock sha256sum
 
 mkdir -p "${OUT_DIR}"
 OUT_DIR="$(abs_path "${OUT_DIR}")"

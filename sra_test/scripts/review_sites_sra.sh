@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # Test 2 - Step 8: Extract sites for manual inspection in IGV:
-#   1) PASS variants with VAF < 0.85            (filtered haploid VCF)
-#   2) RefCall sites with VAF 0.20-0.80, DP>=10 (raw DeepVariant VCF)
+#   1) final calls with VAF < 0.85, or in a repeat  (filtered haploid VCF)
+#   2) discarded candidates with VAF >= 0.20, DP>=10 (raw DeepVariant VCF)
 # Generates TSV (with BAM mean MAPQ & MAPQ0 counts), windowed BED, and an IGV
 # batch script using dynamically resolved paths.
 #
@@ -79,13 +79,19 @@ IGV_BATCH="${REVIEW_DIR}/${ACCESSION}_igv_batch.txt"
 QFMT='%CHROM\t%POS\t%REF\t%ALT\t%QUAL\t%FILTER\t[%GT\t%DP\t%GQ\t%AD\t%VAF]\n'
 
 # --- Site table with BAM mean MAPQ and MAPQ=0 read counts ---------------------
+# Haploid mode never calls a site with mixed reads heterozygous: depending on the
+# mixture it becomes RefCall, NoCall or a PASS call with a low GQ. Each category
+# is listed, or the report would look clean for a mixed sample.
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "${TMP_DIR}"' EXIT
 SITES="${TMP_DIR}/sites.tsv"
+SUPPORTED="FMT/DP>=${FILTER_MIN_DP} && FMT/VAF>=0.20"
 {
-  bcftools query -i 'FMT/VAF<0.85' -f "PASS_lowVAF\t${QFMT}" "${HAP_VCF}"
-  bcftools query -i "FILTER=\"RefCall\" && FMT/DP>=${FILTER_MIN_DP} && FMT/VAF>=0.20 && FMT/VAF<=0.80" \
-    -f "RefCall_midVAF\t${QFMT}" "${RAW_VCF}"
+  bcftools query -i 'FILTER="PASS" && FMT/VAF<0.85' -f "PASS_lowVAF\t${QFMT}" "${HAP_VCF}"
+  bcftools query -i 'FILTER!="PASS"' -f "PASS_repeat\t${QFMT}" "${HAP_VCF}"
+  bcftools query -i "FILTER=\"PASS\" && FMT/GQ<${FILTER_MIN_GQ} && ${SUPPORTED}" \
+    -f "PASS_lowGQ\t${QFMT}" "${RAW_VCF}"
+  bcftools query -i "FILTER!=\"PASS\" && ${SUPPORTED}" -f "%FILTER\t${QFMT}" "${RAW_VCF}"
 } > "${SITES}"
 
 echo -e "CATEGORY\tCHROM\tPOS\tREF\tALT\tQUAL\tFILTER\tGT\tDP\tGQ\tAD\tVAF\tMEAN_MAPQ\tMAPQ0_READS" > "${REVIEW_TSV}"

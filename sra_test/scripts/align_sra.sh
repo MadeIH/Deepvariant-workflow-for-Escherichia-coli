@@ -47,7 +47,7 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-require_tools bwa samtools flock sha256sum
+require_tools bwa samtools python3 flock sha256sum
 
 TRIM_R1="${READS_DIR}/${ACCESSION}_1.clean.fastq.gz"
 TRIM_R2="${READS_DIR}/${ACCESSION}_2.clean.fastq.gz"

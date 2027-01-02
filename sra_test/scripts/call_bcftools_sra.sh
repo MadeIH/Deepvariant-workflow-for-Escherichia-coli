@@ -2,7 +2,7 @@
 # ==============================================================================
 # Test 2 - Step 7: Independent haploid variant calling using bcftools mpileup +
 # bcftools call (--ploidy 1) + bcftools norm for concordance comparison against
-# DeepVariant.
+# DeepVariant. Calls in repeats are marked, as in the DeepVariant VCF.
 #
 # Usage:
 #   ./call_bcftools_sra.sh [--ref FASTA] [--bam BAM] [--out-dir DIR] [--sra-id ID]
@@ -46,7 +46,7 @@ require_tools bcftools tabix
 
 BAM_FILE="${BAM_FILE:-${OUT_DIR}/${ACCESSION}.sorted.bam}"
 
-for f in "${REF_FASTA}" "${REF_FASTA}.fai" "${BAM_FILE}"; do
+for f in "${REF_FASTA}" "${REF_FASTA}.fai" "${REF_FASTA}.repeats.bed" "${BAM_FILE}"; do
   if [[ ! -f "${f}" ]]; then
     echo "ERROR: Required file not found: ${f}" >&2
     exit 1
@@ -71,11 +71,11 @@ bcftools mpileup -Ou \
   "${BAM_FILE}" \
 | bcftools call -mv --ploidy 1 --threads "${THREADS}" -Ou \
 | bcftools norm -f "${REF_FASTA}" -m -both -Ou \
-| bcftools view -i "QUAL>=${BCFTOOLS_MIN_QUAL} && FMT/DP>=${FILTER_MIN_DP}" \
-  -Oz -o "${BCF_VCF}"
+| bcftools view -i "QUAL>=${BCFTOOLS_MIN_QUAL} && FMT/DP>=${FILTER_MIN_DP}" -Ou \
+| mark_repeats "${REF_FASTA}" -Oz -o "${BCF_VCF}"
 
 tabix -f -p vcf "${BCF_VCF}"
-bcftools stats -F "${REF_FASTA}" "${BCF_VCF}" > "${BCF_STATS}"
+bcftools stats -f PASS -F "${REF_FASTA}" "${BCF_VCF}" > "${BCF_STATS}"
 
 echo "=== bcftools Haploid Variant Summary (${ACCESSION}) ==="
 grep '^SN' "${BCF_STATS}"

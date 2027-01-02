@@ -28,7 +28,7 @@ Its pretrained models learned from **diploid human genomes**, where a site can b
 1. `--haploid_contigs` tells DeepVariant not to consider heterozygous probabilities on the listed contigs. The names are read from the reference `.fai`, so they always match.
 2. `bcftools +fixploidy` rewrites the remaining genotypes from diploid to haploid notation (`1/1` becomes `1`). The same step drops the `PL` field, whose diploid values are not valid for a haploid genotype, and any alternate allele that DeepVariant considered but did not call. The raw VCF keeps both.
 
-Neither step retrains the model or adds bacterial knowledge to it. They also have a side effect that matters throughout this guide: **a site with mixed reads can no longer appear as heterozygous.** The mixture has to be found through the allele fraction (`VAF`) and the `RefCall` records.
+Neither step retrains the model or adds bacterial knowledge to it. They also have a side effect that matters throughout this guide: **a site with mixed reads can no longer appear as heterozygous.** It becomes `RefCall`, `NoCall` or a `PASS` call with a low `GQ`, so a mixture has to be looked for among the sites that were discarded. The [review list](#6-manual-review-in-igv) collects those with enough reads.
 
 The pipeline does not include a control run without `--haploid_contigs`, so the size of its effect has not been measured here.
 
@@ -43,7 +43,8 @@ The pipeline does not include a control run without `--haploid_contigs`, so the 
 | `MAPQ` | Mapping quality. `0` usually means the read fits equally well in several places |
 | `PASS` | Accepted by DeepVariant as a variant |
 | `RefCall` | Candidate site that DeepVariant judged to be reference |
-| `NoCall` | Candidate site where DeepVariant could not assign a genotype confidently |
+| `NoCall` | Candidate site that DeepVariant judged to be reference with a `GQ` below 20, so it gives no genotype. The VCF header describes it as a site without reads, but these sites have them |
+| `Repeat` | Final call in a repeat of the reference, where short reads cannot be placed with certainty. Set by this pipeline, and counted apart |
 | gVCF | VCF that also describes the regions without variants |
 | TP, FP, FN | True positive, false positive, false negative |
 
@@ -59,10 +60,11 @@ The pipeline does not include a control run without `--haploid_contigs`, so the 
 | **Final filter** | `PASS`, `DP ≥ 10`, `GQ ≥ 20` | `PASS`, `DP ≥ 10`, `GQ ≥ 20` |
 | **Judged by** | Exact match with `truth.vcf.gz` | `VAF`, `RefCall`, IGV and agreement with `bcftools` |
 
-Three design choices affect interpretation:
+Four design choices affect interpretation:
 
 - **SNP micro-clusters.** Isolated SNPs are easy for most callers. The injector also places some SNPs 3–25 bp apart, so that the model sees several differences inside one pileup window.
 - **A close reference.** Accuracy of bacterial SNP calling drops as the sample diverges from the reference ([Bush et al., 2020](#10-references)). REL606 is the LTEE ancestor, which keeps that bias small. Expect harder conditions with a distant reference.
+- **Repeats are counted apart.** Where the reference repeats itself, as in insertion sequences (IS), ribosomal operons and short tandem repeats, a read may come from another copy. The calls of both callers and the planted variants get `FILTER = Repeat` there. They stay in the VCF files, but the report leaves them out of every count and shows them on a line of their own. The rule follows the one that [Tenaillon et al. (2016)](#10-references) applied to the LTEE genomes. It covers 3.5% of REL606 and 0.3% of the 100 kb of Test 1. [`find_repeats.py`](../lib/find_repeats.py) explains it.
 - **No duplicate marking by default.** In a small genome at high depth, independent fragments can start and end at the same position by chance, and marking them would discard valid evidence. Check the duplication rate reported by `fastp` before accepting this default for another dataset. Set `SRA_MARKDUP=yes` to change it.
 
 ## 3. Before reading any variant
@@ -124,33 +126,38 @@ There is no truth set here, so no file in this section can show that a call is c
 
 | File in `test2_sra_real/` | Normal | Alert | Action | What NOT to conclude |
 | --- | --- | --- | --- | --- |
-| `SRR2584863_dv.vcf.gz` (raw calls) | No heterozygous genotypes; most `RefCall` sites with low `VAF` | Any heterozygous genotype, or many `RefCall` sites with `VAF` 0.20–0.80 and `DP ≥ 10` | Heterozygous: confirm that `--haploid_contigs` matches the `.fai`. Intermediate `VAF`: suspect mixed strains or repeats | **Zero heterozygous calls does not prove a pure sample.** It only shows that haploid mode was applied. There is no "correct" number of `RefCall` sites either |
-| `SRR2584863_dv.haploid.vcf.gz` | `PASS` calls with `GT = 1` | Far more variants than expected for a close reference | Confirm sample identity and reference before reading individual variants | Passing the filters does not validate a variant |
+| `SRR2584863_dv.vcf.gz` (raw calls) | No heterozygous genotypes; most `RefCall` and `NoCall` sites with low `VAF` | Any heterozygous genotype, or many discarded sites in the [review list](#6-manual-review-in-igv) | Heterozygous: confirm that `--haploid_contigs` matches the `.fai`. Discarded sites: see [intermediate allele fractions](#when-allele-fractions-are-intermediate) | **Zero heterozygous calls does not prove a pure sample.** It only shows that haploid mode was applied. There is no "correct" number of `RefCall` sites either |
+| `SRR2584863_dv.haploid.vcf.gz` | Calls with `GT = 1`, most of them `PASS` and a few `Repeat` | Far more variants than expected for a close reference | Confirm sample identity and reference before reading individual variants | Passing the filters does not validate a variant. `Repeat` does not mean false either: short reads alone cannot confirm the call |
 | `SRR2584863_dv.haploid.variants.tsv` | `VAF` of at least 0.90 | `VAF` below 0.85, or `DP` well above the mean | Suspect a collapsed repeat, prophage or insertion sequence (IS); inspect in IGV | High depth is not stronger evidence if reads from several copies pile up at one site |
 | `SRR2584863_dv.haploid.stats.txt` | Counts that match the summary | Unexpected excess of indels or multiallelic sites | Review those sites first | **Do not use the human Ti/Tv of about 2.1 as a filter.** There is no fixed expected value for bacteria, and few variants make the ratio unstable |
 | `SRR2584863_dv.visual_report.html` | One `VAF` peak near 1.0 | A second peak, or a long low-quality tail | Use it as an overview, then go to the tables | Aggregate plots do not replace checking individual sites |
 
 ### When allele fractions are intermediate
 
-Haploid mode hides mixtures from the genotype column, so intermediate `VAF` values are the main warning sign. Common explanations are:
+Haploid mode hides mixtures from the genotype column and from the final calls. A variant carried by part of the reads is discarded as `RefCall`, `NoCall` or `PASS` with a low `GQ`, so **a mixed sample can give a short and clean list of final variants**. The warning sign is a long review list. In a simulated mixture at 60× depth, that list held 98% of the SNPs present in 30–80% of the reads, and about half of those present in 20%.
+
+Common explanations are:
 
 - contamination or a mixture of strains;
 - reads from similar repeats mapped to the same place;
 - multicopy regions or plasmids;
-- a subpopulation carrying the variant.
+- a subpopulation carrying the variant;
+- the edge of a large deletion, or of a mobile element inserted in the sample. Several sites within a few dozen bases, next to clipped reads, point to this.
 
 If many sites are affected, check sample purity with a dedicated tool such as Kraken2 or ConFindr before reporting variants. Neither is part of this pipeline.
 
 ## 6. Manual review in IGV
 
-[`review_sites_sra.sh`](../sra_test/scripts/review_sites_sra.sh) selects two kinds of Test 2 site:
+[`review_sites_sra.sh`](../sra_test/scripts/review_sites_sra.sh) selects the doubtful final calls of Test 2, and the discarded candidates with `DP ≥ 10` and `VAF ≥ 0.20`:
 
 | Category | Rule | Question to answer |
 | --- | --- | --- |
-| `PASS_lowVAF` | Final variant with `VAF < 0.85` | Is this accepted call real? |
-| `RefCall_midVAF` | `RefCall` with `VAF` 0.20–0.80 and `DP ≥ 10` | Did the model reject something real, or is this a mixture or repeat? |
+| `PASS_lowVAF` | Final call with `VAF < 0.85` | Is this accepted call real? |
+| `PASS_repeat` | Final call in a repeat | Do the reads belong here? Look at `MEAN_MAPQ` and `MAPQ0_READS` |
+| `PASS_lowGQ` | Called, but removed because `GQ < 20` | Is this a real variant with weak evidence, or a mixture? |
+| `RefCall`, `NoCall` | Judged to be reference | Did the model reject something real, or is this a mixture? |
 
-Accepted variants with `VAF` between 0.85 and 0.90 are not listed. Look for them in the `.variants.tsv` table.
+Two kinds of site are not listed. Accepted variants with `VAF` between 0.85 and 0.90 are in the `.variants.tsv` table. Calls removed because `DP < 10` have too few reads to judge.
 
 | File | Use |
 | --- | --- |
@@ -159,7 +166,7 @@ Accepted variants with `VAF` between 0.85 and 0.90 are not listed. Look for them
 | `SRR2584863_igv_batch.txt` | IGV script that opens each site and saves a snapshot |
 
 - **Normal:** a short list concentrated in regions known to be difficult.
-- **Alert:** many ambiguous sites spread across the genome.
+- **Alert:** many ambiguous sites spread across the genome, which is what a mixed sample looks like.
 
 ### Steps
 
@@ -196,9 +203,9 @@ Record a decision for each site (keep, mask or discard) and the reason for it.
 
 ### Normalization and remaining differences
 
-The same indel can often be written at more than one position. Without a common notation, one variant could be counted as two disagreements. `global_summary.sh` therefore runs `bcftools norm -m -any -f <reference>` on both call sets before intersecting them. It does the same with the calls and the truth set of Test 1. This splits multiallelic sites and left-aligns indels.
+The same indel can often be written at more than one position. Without a common notation, one variant could be counted as two disagreements. `global_summary.sh` therefore runs `bcftools norm` on both call sets before intersecting them, and on the calls and the truth set of Test 1. This left-aligns indels, and splits multiallelic sites and blocks of neighbouring changes. Callers such as FreeBayes write two close SNPs as one block, which would otherwise count as an error although it is right. A block that mixes an indel with other changes can be split in more than one way, so it may still look different.
 
-The three files above contain the normalized records. An indel may therefore appear there at a different position than in `SRR2584863_dv.haploid.vcf.gz`, which keeps DeepVariant's original notation.
+The three files above contain the normalized records. An indel may therefore appear there at a different position than in `SRR2584863_dv.haploid.vcf.gz`, which keeps DeepVariant's original notation. They also include the calls in repeats, which the report counts apart.
 
 Before inspecting a difference in IGV, check whether the other caller found the variant and its **filter** removed it. The two filters are not equivalent:
 
@@ -206,6 +213,8 @@ Before inspecting a difference in IGV, check whether the other caller found the 
 | --- | --- |
 | DeepVariant | `PASS`, `DP ≥ 10`, `GQ ≥ 20` |
 | `bcftools` | `QUAL ≥ 20`, `DP ≥ 10` |
+
+Even `DP` differs: DeepVariant ignores reads with a `MAPQ` below 5, and `bcftools` counts them.
 
 ## 8. Sharing and archiving a run
 
@@ -259,3 +268,4 @@ Closing that gap requires a real or realistic truth set, a control without `--ha
 
 1. Poplin, R., Chang, P.-C., Alexander, D., Schwartz, S., Colthurst, T., Ku, A., Newburger, D., Dijamco, J., Nguyen, N., Afshar, P. T., Gross, S. S., Dorfman, L., McLean, C. Y., & DePristo, M. A. (2018). A universal SNP and small-indel variant caller using deep neural networks. *Nature Biotechnology*, 36(10), 983–987. <https://doi.org/10.1038/nbt.4235>
 2. Bush, S. J., Foster, D., Eyre, D. W., Clark, E. L., De Maio, N., Shaw, L. P., Stoesser, N., Peto, T. E. A., Crook, D. W., & Walker, A. S. (2020). Genomic diversity affects the accuracy of bacterial single-nucleotide polymorphism-calling pipelines. *GigaScience*, 9(2), giaa007. <https://doi.org/10.1093/gigascience/giaa007>
+3. Tenaillon, O., Barrick, J. E., Ribeck, N., Deatherage, D. E., Blanchard, J. L., Dasgupta, A., Wu, G. C., Wielgoss, S., Cruveiller, S., Médigue, C., Schneider, D., & Lenski, R. E. (2016). Tempo and mode of genome evolution in a 50,000-generation experiment. *Nature*, 536(7615), 165–170. <https://doi.org/10.1038/nature18959>

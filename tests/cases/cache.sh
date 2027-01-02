@@ -50,7 +50,7 @@ run_twice_in_parallel() {
 
 assert_reference_complete() {
   local fasta="$1" ext
-  for ext in "" .fai .amb .ann .bwt .pac .sa; do
+  for ext in "" .fai .amb .ann .bwt .pac .sa .repeats.bed; do
     [[ -s "${fasta}${ext}" ]] || fail "missing or empty: ${fasta##*/}${ext}" || return 1
   done
 }
@@ -101,6 +101,7 @@ test_incomplete_index_is_rebuilt() {
   create_sra_stubs
   run_download "${cache}" >/dev/null 2>&1 || fail "initial download failed" || return 1
   : > "${cache}/${SRA_REF_NAME}.bwt"
+  : > "${cache}/${SRA_REF_NAME}.repeats.bed"
   run_download "${cache}" >/dev/null 2>&1 || fail "second download failed" || return 1
   assert_reference_complete "${cache}/${SRA_REF_NAME}"
 }

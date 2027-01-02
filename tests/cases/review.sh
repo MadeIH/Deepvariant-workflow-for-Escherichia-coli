@@ -1,13 +1,13 @@
 # shellcheck shell=bash
 # Regression tests for review_sites_sra.sh. Sourced by test_regressions.sh.
 
-# Write a VCF with one record per "position:FILTER:VAF" argument.
+# Write a VCF with one record per "position:FILTER:VAF[:GQ[:DP]]" argument.
 write_site_vcf() {
-  local out="$1" record pos filter vaf
+  local out="$1" record pos filter vaf gq dp
   shift
   {
     printf '##fileformat=VCFv4.2\n##contig=<ID=chr,length=1000>\n'
-    printf '##FILTER=<ID=RefCall,Description="RefCall">\n'
+    printf '##FILTER=<ID=%s,Description="A FILTER value">\n' RefCall NoCall Repeat
     printf '##FORMAT=<ID=GT,Number=1,Type=String,Description="GT">\n'
     printf '##FORMAT=<ID=DP,Number=1,Type=Integer,Description="DP">\n'
     printf '##FORMAT=<ID=GQ,Number=1,Type=Integer,Description="GQ">\n'
@@ -15,9 +15,9 @@ write_site_vcf() {
     printf '##FORMAT=<ID=VAF,Number=A,Type=Float,Description="VAF">\n'
     printf '#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tsample\n'
     for record in "$@"; do
-      IFS=: read -r pos filter vaf <<<"${record}"
-      printf 'chr\t%s\t.\tA\tG\t30\t%s\t.\tGT:DP:GQ:AD:VAF\t1:20:30:10,10:%s\n' \
-        "${pos}" "${filter}" "${vaf}"
+      IFS=: read -r pos filter vaf gq dp <<<"${record}"
+      printf 'chr\t%s\t.\tA\tG\t30\t%s\t.\tGT:DP:GQ:AD:VAF\t1:%s:%s:10,10:%s\n' \
+        "${pos}" "${filter}" "${dp:-20}" "${gq:-30}" "${vaf}"
     done
   } | bcftools view -Oz -o "${out}"
 }
@@ -50,16 +50,16 @@ READS
   samtools index "${out}"
 }
 
-# <variant_sites> fills the haploid VCF and <refcall_sites> the raw VCF.
+# <final_sites> fills the haploid VCF and <raw_sites> the raw VCF.
 create_review_inputs() {
-  local out="$1" variant_sites="$2" refcall_sites="$3"
+  local out="$1" final_sites="$2" raw_sites="$3"
   mkdir -p "${out}"
   printf '>chr\nACGT\n' > "${out}/ref.fasta"
   write_review_bam "${out}/sample.sorted.bam"
   # shellcheck disable=SC2086
-  write_site_vcf "${out}/sample_dv.haploid.vcf.gz" ${variant_sites}
+  write_site_vcf "${out}/sample_dv.haploid.vcf.gz" ${final_sites}
   # shellcheck disable=SC2086
-  write_site_vcf "${out}/sample_dv.vcf.gz" ${refcall_sites}
+  write_site_vcf "${out}/sample_dv.vcf.gz" ${raw_sites}
 }
 
 run_review() {
@@ -109,4 +109,19 @@ test_review_without_candidate_sites() {
   [[ "$(wc -l < "${out}/review/sample_review_sites.tsv")" -eq 1 ]] \
     || fail "the table should hold only its header" || return 1
   [[ ! -s "${out}/review/sample_review_sites.bed" ]] || fail "the BED file is not empty"
+}
+
+# A sample with mixed reads fills the discarded categories, so each of them must
+# reach the list. A site with few reads, or few for the variant, must not.
+test_review_lists_every_supported_candidate() {
+  local out="${WORK_DIR}/out" listed expected
+  create_review_inputs "${out}" \
+    "100:PASS:0.5 110:PASS:0.99 120:Repeat:1" \
+    "100:PASS:0.5 110:PASS:0.99 120:PASS:1 130:RefCall:0.5 140:RefCall:0.95
+     150:NoCall:0.5 160:PASS:0.6:10 200:PASS:0.6:10:9 210:NoCall:0.5:10:9
+     220:NoCall:0.19 230:RefCall:0.1"
+  run_review "${out}" || return 1
+  listed="$(tail -n +2 "${out}/review/sample_review_sites.tsv" | cut -f 1,3 | tr '\t\n' ': ')"
+  expected="PASS_lowVAF:100 PASS_repeat:120 PASS_lowGQ:160 RefCall:130 RefCall:140 NoCall:150 "
+  [[ "${listed}" == "${expected}" ]] || fail "listed: ${listed}"
 }

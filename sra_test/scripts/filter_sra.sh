@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # Test 2 - Step 5: Validate and filter DeepVariant VCF for SRA E. coli REL606
-# (PASS, DP>=10, GQ>=20), enforce haploid ploidy (ploidy=1), index, and compute
-# bcftools stats.
+# (PASS, DP>=10, GQ>=20), mark the calls in repeats, enforce haploid ploidy
+# (ploidy=1), index, and compute bcftools stats of the calls outside repeats.
 #
 # Usage:
 #   ./filter_sra.sh [--ref FASTA] [--out-dir DIR] [--sra-id ID]
@@ -46,7 +46,7 @@ FILT_VCF="${OUT_DIR}/${ACCESSION}_dv.filtered.vcf.gz"
 HAP_VCF="${OUT_DIR}/${ACCESSION}_dv.haploid.vcf.gz"
 STATS_TXT="${OUT_DIR}/${ACCESSION}_dv.haploid.stats.txt"
 
-for f in "${REF_FASTA}" "${REF_FASTA}.fai" "${RAW_VCF}"; do
+for f in "${REF_FASTA}" "${REF_FASTA}.fai" "${REF_FASTA}.repeats.bed" "${RAW_VCF}"; do
   if [[ ! -f "${f}" ]]; then
     echo "ERROR: Required file not found: ${f}" >&2
     exit 1
@@ -62,17 +62,17 @@ echo "PASS records            : $(bcftools view -H -f PASS "${RAW_VCF}" | wc -l)
 echo "RefCall records         : $(bcftools view -H -f RefCall "${RAW_VCF}" | wc -l)"
 echo "Heterozygous calls (0?) : $(bcftools view -H -g het "${RAW_VCF}" | wc -l)"
 
-filter_calls "${RAW_VCF}" "${FILT_VCF}"
+filter_calls "${RAW_VCF}" "${REF_FASTA}" "${FILT_VCF}"
 make_calls_haploid "${FILT_VCF}" "${HAP_VCF}"
 
 echo "--- Variant summary (bcftools stats) ---"
-bcftools stats -F "${REF_FASTA}" "${HAP_VCF}" > "${STATS_TXT}"
+bcftools stats -f PASS -F "${REF_FASTA}" "${HAP_VCF}" > "${STATS_TXT}"
 grep '^SN' "${STATS_TXT}"
 echo "Ti/Tv: $(awk -F'\t' '$1=="TSTV"{print $5; exit}' "${STATS_TXT}")"
 
 echo "--- First 20 variants ---"
-echo -e "CHROM\tPOS\tREF\tALT\tQUAL\tGT\tDP\tGQ"
-bcftools query -f '%CHROM\t%POS\t%REF\t%ALT\t%QUAL\t[%GT\t%DP\t%GQ]\n' "${HAP_VCF}" | awk 'NR<=20'
+echo -e "CHROM\tPOS\tREF\tALT\tQUAL\tFILTER\tGT\tDP\tGQ"
+bcftools query -f '%CHROM\t%POS\t%REF\t%ALT\t%QUAL\t%FILTER\t[%GT\t%DP\t%GQ]\n' "${HAP_VCF}" | awk 'NR<=20'
 
 echo "Filtered VCF : ${FILT_VCF}"
 echo "Haploid VCF  : ${HAP_VCF}"
