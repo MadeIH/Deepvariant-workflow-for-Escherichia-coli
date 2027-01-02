@@ -26,13 +26,14 @@ write_deepvariant_vcf() {
   tabix -f -p vcf "${out}"
 }
 
-# A 40 bp genome and raw calls at sites with two candidate alleles, of which
-# only one is called, next to records that the filter must remove.
+# A 40 bp genome without repeats, and raw calls at sites with two candidate
+# alleles, of which only one is called, next to records that the filter must
+# remove.
 create_multiallelic_calls() {
   local folder="$1" vcf="$2"
   mkdir -p "${folder}"
-  printf '>chr\nACGTACGTACGTACGTACGTACGTACGTACGTACGTACGT\n' > "${folder}/ref.fasta"
-  samtools faidx "${folder}/ref.fasta"
+  printf '>chr\nAGCGAAATCCTCTCGTGTGTGATGAATCGTGTCTCTTAAA\n' > "${folder}/ref.fasta"
+  build_reference_indexes "${folder}/ref.fasta" "${folder}/ref.fasta" 2>/dev/null
   write_deepvariant_vcf "${vcf}" \
     "5 A C PASS 1/1:50:30:0,30:1:50,60,0" \
     "10 C G,T PASS 2/2:50:40:0,10,30:0.25,0.75:50,90,9,90,90,0" \
@@ -73,7 +74,8 @@ test_multiallelic_calls_are_scored_correctly() {
   cp "${folder}/ref.fasta" "${run}/synthetic_test/input/${SYN_REF_NAME}"
   cp "${folder}/ref.fasta" "${run}/sra_test/input/${SRA_REF_NAME}"
   cp "${folder}.vcf.gz" "${run}/sra_test/output/${SRA_ID}_dv.vcf.gz"
-  samtools faidx "${run}/sra_test/input/${SRA_REF_NAME}"
+  build_reference_indexes "${run}/sra_test/input/${SRA_REF_NAME}" \
+    "${run}/sra_test/input/${SRA_REF_NAME}" 2>/dev/null
   "${REPO_DIR}/synthetic_test/scripts/filter_synthetic.sh" --ref "${folder}/ref.fasta" \
     --raw-vcf "${folder}.vcf.gz" --out-dir "${run}/synthetic_test/output" >/dev/null 2>&1
   "${REPO_DIR}/sra_test/scripts/filter_sra.sh" --out-dir "${run}/sra_test/output" \

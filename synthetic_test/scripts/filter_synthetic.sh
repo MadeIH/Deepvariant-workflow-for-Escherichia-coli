@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# Test 1 - Step 5: Filter DeepVariant VCF (PASS, DP>=10, GQ>=20), enforce
-# haploid ploidy (bcftools +fixploidy -f 1), index, and compute statistics.
+# Test 1 - Step 5: Filter DeepVariant VCF (PASS, DP>=10, GQ>=20), mark the calls
+# in repeats, enforce haploid ploidy (bcftools +fixploidy -f 1), index, and
+# compute statistics of the calls outside repeats.
 #
 # Usage:
 #   ./filter_synthetic.sh [--ref FASTA] [--raw-vcf VCF.GZ] [--out-dir DIR]
@@ -40,7 +41,7 @@ done
 
 require_tools bcftools tabix
 
-for f in "${REF_FASTA}" "${RAW_VCF}"; do
+for f in "${REF_FASTA}" "${REF_FASTA}.repeats.bed" "${RAW_VCF}"; do
   if [[ ! -f "${f}" ]]; then
     echo "ERROR: Required file not found: ${f}" >&2
     exit 1
@@ -60,11 +61,11 @@ echo "PASS records         : $(bcftools view -H -f PASS "${RAW_VCF}" | wc -l)"
 echo "RefCall records      : $(bcftools view -H -f RefCall "${RAW_VCF}" | wc -l)"
 echo "Heterozygous calls   : $(bcftools view -H -g het "${RAW_VCF}" | wc -l)"
 
-filter_calls "${RAW_VCF}" "${FILT_VCF}"
+filter_calls "${RAW_VCF}" "${REF_FASTA}" "${FILT_VCF}"
 make_calls_haploid "${FILT_VCF}" "${HAP_VCF}"
 
 echo "--- Summary statistics (bcftools stats) ---"
-bcftools stats -F "${REF_FASTA}" "${HAP_VCF}" > "${STATS_TXT}"
+bcftools stats -f PASS -F "${REF_FASTA}" "${HAP_VCF}" > "${STATS_TXT}"
 grep '^SN' "${STATS_TXT}"
 echo "Ti/Tv: $(awk -F'\t' '$1=="TSTV"{print $5; exit}' "${STATS_TXT}")"
 

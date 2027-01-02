@@ -42,7 +42,7 @@ done
 
 OUT_DIR="${OUT_DIR:-${READS_DIR}}"
 
-require_tools bwa samtools flock sha256sum
+require_tools bwa samtools python3 flock sha256sum
 
 READ1="${READS_DIR}/reads_R1.fastq.gz"
 READ2="${READS_DIR}/reads_R2.fastq.gz"

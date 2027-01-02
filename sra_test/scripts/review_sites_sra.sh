@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # Test 2 - Step 8: Extract sites for manual inspection in IGV:
-#   1) PASS variants with VAF < 0.85            (filtered haploid VCF)
+#   1) final calls with VAF < 0.85, or in a repeat  (filtered haploid VCF)
 #   2) RefCall sites with VAF 0.20-0.80, DP>=10 (raw DeepVariant VCF)
 # Generates TSV (with BAM mean MAPQ & MAPQ0 counts), windowed BED, and an IGV
 # batch script using dynamically resolved paths.
@@ -83,7 +83,8 @@ TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "${TMP_DIR}"' EXIT
 SITES="${TMP_DIR}/sites.tsv"
 {
-  bcftools query -i 'FMT/VAF<0.85' -f "PASS_lowVAF\t${QFMT}" "${HAP_VCF}"
+  bcftools query -i 'FILTER="PASS" && FMT/VAF<0.85' -f "PASS_lowVAF\t${QFMT}" "${HAP_VCF}"
+  bcftools query -i 'FILTER!="PASS"' -f "PASS_repeat\t${QFMT}" "${HAP_VCF}"
   bcftools query -i "FILTER=\"RefCall\" && FMT/DP>=${FILTER_MIN_DP} && FMT/VAF>=0.20 && FMT/VAF<=0.80" \
     -f "RefCall_midVAF\t${QFMT}" "${RAW_VCF}"
 } > "${SITES}"

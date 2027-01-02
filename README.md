@@ -24,7 +24,7 @@ flowchart TD
         S1["Trim K-12 reference<br/>to 100 kb"] --> S2["Inject SNPs and<br/>simulate reads"]
         S2 --> S3["bwa mem"]
         S3 --> S4["DeepVariant<br/>haploid mode"]
-        S4 --> S5["Filter and set<br/>ploidy to 1"]
+        S4 --> S5["Filter, mark repeats,<br/>ploidy 1"]
     end
 
     subgraph SRA["Test 2: sra_test/ (real reads)"]
@@ -32,7 +32,7 @@ flowchart TD
         R2 --> R3["bwa mem"]
         R3 --> R4["DeepVariant<br/>haploid mode"]
         R3 --> R5["bcftools call<br/>--ploidy 1"]
-        R4 --> R6["Filter, ploidy 1,<br/>list sites for IGV"]
+        R4 --> R6["Filter, mark repeats, ploidy 1,<br/>list sites for IGV"]
     end
 
     S5 --> SUM["global_summary.sh<br/>runs/RUN_ID/report/"]
@@ -134,6 +134,7 @@ Start with `runs/<RUN_ID>/report/summary_metrics_report.txt`. The **[Interpretat
 │   ├── checksums.sh           # Input hashes of a run
 │   ├── cli.sh                 # Command line validation
 │   ├── deepvariant.sh         # DeepVariant image, input mounts and container
+│   ├── find_repeats.py        # Repeats of a reference, where calls are not reliable
 │   ├── paths.sh               # Path resolution
 │   ├── run_metadata.sh        # Scope and settings of a run, written and read back
 │   ├── steps.sh               # Step execution, failures and signals
@@ -211,6 +212,7 @@ python3 -m unittest discover --start-directory tests
 - **No diploid control.** The pipeline does not run DeepVariant without `--haploid_contigs`, so the effect of that option is taken from its documentation, not measured here.
 - **The synthetic test checks mechanics, not real-world accuracy.** It contains SNPs only, and `wgsim` does not reproduce the systematic errors of a real sequencer.
 - **Agreement is not truth.** Test 2 has no truth set. DeepVariant and `bcftools` also read the same BAM, so they can share alignment errors.
+- **Repeats are counted apart.** Short reads cannot be placed with certainty in about 3.5% of an *E. coli* genome. Calls there are marked `Repeat` and left out of the counts, because agreement between callers does not confirm them either.
 - **The callers are filtered differently.** Both call sets are normalized with `bcftools norm` before they are compared, but their quality filters are not equivalent. The guide explains [how to read the remaining differences](docs/GUIDE.md#normalization-and-remaining-differences).
 - **One sample, one close reference.** Results do not transfer automatically to other strains, coverages or more distant references.
 - **One machine, no resume.** Bash runs the steps one after another, and a failed run starts over. [ADR-001](docs/ADR-001-orchestrator-scope.md) records why, and when to move to a workflow manager.
@@ -226,6 +228,7 @@ python3 -m unittest discover --start-directory tests
 
 1. Poplin, R., et al. (2018). A universal SNP and small-indel variant caller using deep neural networks. *Nature Biotechnology*, 36(10), 983–987. <https://doi.org/10.1038/nbt.4235>
 2. Bush, S. J., et al. (2020). Genomic diversity affects the accuracy of bacterial single-nucleotide polymorphism-calling pipelines. *GigaScience*, 9(2), giaa007. <https://doi.org/10.1093/gigascience/giaa007>
+3. Tenaillon, O., et al. (2016). Tempo and mode of genome evolution in a 50,000-generation experiment. *Nature*, 536(7615), 165–170. <https://doi.org/10.1038/nature18959>
 
 ## License
 
