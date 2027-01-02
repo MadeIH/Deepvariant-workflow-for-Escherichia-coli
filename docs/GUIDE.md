@@ -55,7 +55,7 @@ The pipeline does not include a control run without `--haploid_contigs`, so the 
 | **Report folder** | `test1_synthetic/` | `test2_sra_real/` |
 | **Purpose** | Check the haploid workflow against an exact truth set | Observe behaviour with real noise, adapters and coverage |
 | **Reference** | K-12 MG1655 (`NC_000913.3`), first 100 kb | B REL606 (`CP000819.1`), full chromosome |
-| **Reads** | SNPs injected by `artificialmutation.py`, then 2×150 bp pairs from `wgsim` | `SRR2584863`, a clone from the Long-Term Evolution Experiment (LTEE) |
+| **Reads** | SNPs injected by `artificialmutation.py`, then 2×150 bp pairs from `wgsim` | `SRR2584863`, [a clone](#the-sample-of-test-2) from the Long-Term Evolution Experiment (LTEE) |
 | **Preparation** | `bwa mem` | `fastp`, then `bwa mem` |
 | **Final filter** | `PASS`, `DP ≥ 10`, `GQ ≥ 20` | `PASS`, `DP ≥ 10`, `GQ ≥ 20` |
 | **Judged by** | Exact match with `truth.vcf.gz` | `VAF`, `RefCall`, IGV and agreement with `bcftools` |
@@ -66,6 +66,18 @@ Four design choices affect interpretation:
 - **A close reference.** Accuracy of bacterial SNP calling drops as the sample diverges from the reference ([Bush et al., 2020](#10-references)). REL606 is the LTEE ancestor, which keeps that bias small. Expect harder conditions with a distant reference.
 - **Repeats are counted apart.** Where the reference repeats itself, as in insertion sequences (IS), ribosomal operons and short tandem repeats, a read may come from another copy. The calls of both callers and the planted variants get `FILTER = Repeat` there. They stay in the VCF files, but the report leaves them out of every count and shows them on a line of their own. The rule follows the one that [Tenaillon et al. (2016)](#10-references) applied to the LTEE genomes. It covers 3.5% of REL606 and 0.3% of the 100 kb of Test 1. [`find_repeats.py`](../lib/find_repeats.py) explains it.
 - **No duplicate marking by default.** In a small genome at high depth, independent fragments can start and end at the same position by chance, and marking them would discard valid evidence. Check the duplication rate reported by `fastp` before accepting this default for another dataset. Set `SRA_MARKDUP=yes` to change it.
+
+### The sample of Test 2
+
+| | |
+| --- | --- |
+| **Clone** | REL7179B, isolated from LTEE population Ara-3 after 15,000 generations |
+| **Ancestor and reference** | REL606, `CP000819.1` |
+| **Sequencing** | Illumina HiSeq 2500, whole genome, 1,553,259 pairs of 2×150 bp |
+| **Archive records** | Run `SRR2584863`, BioSample `SAMN04096083`, study `PRJNA295606` (`SRP064605`) |
+| **Publication** | [Tenaillon et al., 2016](#10-references) |
+
+The sample is a clone, so its reads should come from a single genotype. Its authors checked the mutations of every clone against the reads and published them in the [LTEE-Ecoli](https://github.com/barricklab/LTEE-Ecoli) repository. This pipeline does not use that list yet.
 
 ## 3. Before reading any variant
 
@@ -92,6 +104,8 @@ The BAM and gVCF files are not copied into the report. For Test 2 they are in `r
 ## 4. Test 1: synthetic benchmark
 
 Every planted variant is known, so each call can be labelled. A match requires the same contig, position, reference allele and alternate allele.
+
+`wgsim` gives every base the same quality: Q27 with the default error rate. The real reads of Test 2 range from Q2 to Q41. Base quality is one of the inputs of DeepVariant, so this test cannot show how well the model uses it.
 
 | File in `test1_synthetic/` | Normal | Alert | Action | What NOT to conclude |
 | --- | --- | --- | --- | --- |
@@ -122,7 +136,7 @@ bcftools view -H -r NC_000913.3:<POS> \
 
 ## 5. Test 2: real SRA data
 
-There is no truth set here, so no file in this section can show that a call is correct. The aim is to find calls that deserve doubt.
+This test does not use a truth set, so no file in this section can show that a call is correct. The aim is to find calls that deserve doubt.
 
 | File in `test2_sra_real/` | Normal | Alert | Action | What NOT to conclude |
 | --- | --- | --- | --- | --- |
@@ -145,6 +159,15 @@ Common explanations are:
 - the edge of a large deletion, or of a mobile element inserted in the sample. Several sites within a few dozen bases, next to clipped reads, point to this.
 
 If many sites are affected, check sample purity with a dedicated tool such as Kraken2 or ConFindr before reporting variants. Neither is part of this pipeline.
+
+### Structural changes are not reported
+
+DeepVariant and `bcftools` look for SNPs and short indels. A large deletion, a new copy of a mobile element or a rearrangement is in none of the lists of the report, although such changes are common in bacteria. In the BAM file they show as a region without reads, or as many reads clipped at the same position. This sample has both:
+
+- **A deletion.** No read covers positions 3,895,001 to 3,901,452. These 6.5 kb include the gene *rbsB* and follow a copy of IS150. The LTEE populations lost the ability to use ribose through deletions of this kind ([Cooper et al., 2001](#10-references)). The only call that `bcftools` makes and DeepVariant does not, at 3,901,455, is next to the edge of the deletion, so it is probably an artefact.
+- **An insertion.** At position 4,613,019, reads are clipped on both sides, as they are next to a new copy of a mobile element. Most of the `RefCall` and `NoCall` sites in the review list are within 40 bp of it.
+
+To find such changes, use a tool made for them. The LTEE authors used breseq ([Deatherage & Barrick, 2014](#10-references)).
 
 ## 6. Manual review in IGV
 
@@ -244,6 +267,8 @@ Paths in this file are relative to the run folder, so run the command from there
 
 Use this command to test reproducibility, and do not compare the two manifests: reports contain timestamps and file paths that differ on every run. `compare_runs.sh` ignores VCF headers and compares the variant records and key metrics. It takes the sample name from `run_metadata.txt`, and a file that cannot be read counts as a failure.
 
+So far, repeated runs on one machine have given identical records, also with the neural networks limited to the AVX2 instructions of older processors. No run on a different computer has been compared yet.
+
 If a comparison fails, look for the first cause in this order:
 
 1. missing files, for example from a run that did not finish;
@@ -269,3 +294,5 @@ Closing that gap requires a real or realistic truth set, a control without `--ha
 1. Poplin, R., Chang, P.-C., Alexander, D., Schwartz, S., Colthurst, T., Ku, A., Newburger, D., Dijamco, J., Nguyen, N., Afshar, P. T., Gross, S. S., Dorfman, L., McLean, C. Y., & DePristo, M. A. (2018). A universal SNP and small-indel variant caller using deep neural networks. *Nature Biotechnology*, 36(10), 983–987. <https://doi.org/10.1038/nbt.4235>
 2. Bush, S. J., Foster, D., Eyre, D. W., Clark, E. L., De Maio, N., Shaw, L. P., Stoesser, N., Peto, T. E. A., Crook, D. W., & Walker, A. S. (2020). Genomic diversity affects the accuracy of bacterial single-nucleotide polymorphism-calling pipelines. *GigaScience*, 9(2), giaa007. <https://doi.org/10.1093/gigascience/giaa007>
 3. Tenaillon, O., Barrick, J. E., Ribeck, N., Deatherage, D. E., Blanchard, J. L., Dasgupta, A., Wu, G. C., Wielgoss, S., Cruveiller, S., Médigue, C., Schneider, D., & Lenski, R. E. (2016). Tempo and mode of genome evolution in a 50,000-generation experiment. *Nature*, 536(7615), 165–170. <https://doi.org/10.1038/nature18959>
+4. Cooper, V. S., Schneider, D., Blot, M., & Lenski, R. E. (2001). Mechanisms causing rapid and parallel losses of ribose catabolism in evolving populations of *Escherichia coli* B. *Journal of Bacteriology*, 183(9), 2834–2841. <https://doi.org/10.1128/JB.183.9.2834-2841.2001>
+5. Deatherage, D. E., & Barrick, J. E. (2014). Identification of mutations in laboratory-evolved microbes from next-generation sequencing data using *breseq*. *Methods in Molecular Biology*, 1151, 165–188. <https://doi.org/10.1007/978-1-4939-0554-6_12>

@@ -48,6 +48,8 @@ flowchart TD
 | **Reads** | Simulated 2×150 bp (`wgsim`) | `SRR2584863`, Illumina 2×150 bp |
 | **Evidence** | TP, FP, FN, precision, recall and F1 | Concordance, allele fractions and manual review; no truth set |
 
+The real sample is clone REL7179B of the Long-Term Evolution Experiment (LTEE) with *E. coli*, isolated from population Ara-3 after 15,000 generations. REL606 is the ancestor of the experiment. [The guide](docs/GUIDE.md#the-sample-of-test-2) gives its archive records.
+
 ## Engineering and reproducibility highlights
 
 - **Pinned software.** `environment.yml` fixes the version of every tool it lists, and `conda-linux-64.lock` fixes every package, their dependencies included. `config.sh` pins the DeepVariant image by SHA256 digest, so a moved tag cannot change the caller.
@@ -210,11 +212,13 @@ python3 -m unittest discover --start-directory tests
 ## Scope and caveats
 
 - **No diploid control.** The pipeline does not run DeepVariant without `--haploid_contigs`, so the effect of that option is taken from its documentation, not measured here.
-- **The synthetic test checks mechanics, not real-world accuracy.** It contains SNPs only, and `wgsim` does not reproduce the systematic errors of a real sequencer.
-- **Agreement is not truth.** Test 2 has no truth set. DeepVariant and `bcftools` also read the same BAM, so they can share alignment errors.
+- **The synthetic test checks mechanics, not real-world accuracy.** It contains SNPs only. `wgsim` does not reproduce the systematic errors of a real sequencer, and it gives every base the same quality, although base quality is one of the inputs of DeepVariant.
+- **Small variants only.** DeepVariant and `bcftools` look for SNPs and short indels. Large deletions, new copies of mobile elements and rearrangements are out of scope, and the report does not list them although this sample has some. The guide shows [where to look](docs/GUIDE.md#structural-changes-are-not-reported).
+- **Agreement is not truth.** Test 2 does not use a truth set. DeepVariant and `bcftools` also read the same BAM, so they can share alignment errors.
 - **Repeats are counted apart.** Short reads cannot be placed with certainty in about 3.5% of an *E. coli* genome. Calls there are marked `Repeat` and left out of the counts, because agreement between callers does not confirm them either.
 - **The callers are filtered differently.** Both call sets are normalized with `bcftools norm` before they are compared, but their quality filters are not equivalent. The guide explains [how to read the remaining differences](docs/GUIDE.md#normalization-and-remaining-differences).
 - **One sample, one close reference.** Results do not transfer automatically to other strains, coverages or more distant references.
+- **Reproducibility was checked on one machine.** Repeated runs give identical records there, with 1, 2 or 4 shards in Test 1, and on the real sample also with the neural networks limited to the AVX2 instructions of older processors. No run on a different computer has been compared yet.
 - **One machine, no resume.** Bash runs the steps one after another, and a failed run starts over. [ADR-001](docs/ADR-001-orchestrator-scope.md) records why, and when to move to a workflow manager.
 
 ## Roadmap
