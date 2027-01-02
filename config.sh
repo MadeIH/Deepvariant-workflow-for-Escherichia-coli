@@ -57,6 +57,8 @@ SYN_RUN_NAME="${SYN_RUN_NAME:-ecoli_wgsim}"
 # Pinned mutation injection parameters (artificialmutation.py)
 MUT_SEED="${MUT_SEED:-42}"
 MUT_DENSITY="${MUT_DENSITY:-2.0}"
+# 2.1 is the usual value for human genomes. Spontaneous mutations of wild-type
+# E. coli give 1.3 (Lee et al. 2012, https://doi.org/10.1073/pnas.1210309109).
 MUT_TITV="${MUT_TITV:-2.1}"
 MUT_CLUSTER_PROB="${MUT_CLUSTER_PROB:-0.12}"
 
