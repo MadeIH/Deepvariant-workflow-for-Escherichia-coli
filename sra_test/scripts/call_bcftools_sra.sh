@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# Test 2 - Step 7: Independent haploid variant calling using bcftools mpileup +
+# Test 2 - Step 6: Independent haploid variant calling using bcftools mpileup +
 # bcftools call (--ploidy 1) + bcftools norm for concordance comparison against
 # DeepVariant. Calls in repeats are marked, as in the DeepVariant VCF.
 #

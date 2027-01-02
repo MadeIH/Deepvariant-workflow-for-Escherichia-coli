@@ -21,9 +21,16 @@ For installation and execution, see the [README](../README.md).
 
 ## 1. Background: a human model on a haploid genome
 
-DeepVariant turns the reads around each candidate site into an image-like *pileup* and classifies it with a convolutional neural network ([Poplin et al., 2018](#10-references)). It learns sequencing error patterns from training data, so it needs neither base quality recalibration nor a long list of hand-tuned filters.
+DeepVariant looks for candidate sites and classifies each one with a neural network. Since version 1.8.0 it has two:
 
-Its pretrained models learned from **diploid human genomes**, where a site can be homozygous reference (`0/0`), heterozygous (`0/1`) or homozygous alternate (`1/1`). The *E. coli* chromosome is **haploid**, so `0/1` is not a valid genotype for it. The pipeline handles this in two steps:
+- **A small model** sees every candidate first. It does not use images, but a short table of numbers: depth, allele fraction, base and mapping quality, strand, and the allele fractions of the 25 bases on each side. If it is confident, its answer is final.
+- **A convolutional neural network (CNN)** gets the candidates that are left. It sees the reads around the site as an image-like *pileup*, the method that made DeepVariant known ([Poplin et al., 2018](#10-references)).
+
+The `MID` field of the VCF files names the model behind each call. With the default settings, the small model makes every call of Test 1 and 24 of the 25 final calls of Test 2, so **these tests say little about the CNN**. To run the CNN alone, DeepVariant has the option `--disable_small_model`, which this pipeline does not use.
+
+Both models learn sequencing error patterns from training data, so DeepVariant needs neither base quality recalibration nor a long list of hand-tuned filters.
+
+The pretrained models learned from **diploid human genomes**, where a site can be homozygous reference (`0/0`), heterozygous (`0/1`) or homozygous alternate (`1/1`). The *E. coli* chromosome is **haploid**, so `0/1` is not a valid genotype for it. The pipeline handles this in two steps:
 
 1. `--haploid_contigs` tells DeepVariant not to consider heterozygous probabilities on the listed contigs. The names are read from the reference `.fai`, so they always match.
 2. `bcftools +fixploidy` rewrites the remaining genotypes from diploid to haploid notation (`1/1` becomes `1`). The same step drops the `PL` field, whose diploid values are not valid for a haploid genotype, and any alternate allele that DeepVariant considered but did not call. The raw VCF keeps both.
@@ -62,10 +69,10 @@ The pipeline does not include a control run without `--haploid_contigs`, so the 
 
 Four design choices affect interpretation:
 
-- **SNP micro-clusters.** Isolated SNPs are easy for most callers. The injector also places some SNPs 3–25 bp apart, so that the model sees several differences inside one pileup window.
+- **SNP micro-clusters.** Isolated SNPs are easy for most callers. The injector also places some SNPs 3–25 bp apart, so that the model sees other differences around the site. The truth set marks every SNP with another one within 25 bp as `CLUSTERED`.
 - **A close reference.** Accuracy of bacterial SNP calling drops as the sample diverges from the reference ([Bush et al., 2020](#10-references)). REL606 is the LTEE ancestor, which keeps that bias small. Expect harder conditions with a distant reference.
 - **Repeats are counted apart.** Where the reference repeats itself, as in insertion sequences (IS), ribosomal operons and short tandem repeats, a read may come from another copy. The calls of both callers and the planted variants get `FILTER = Repeat` there. They stay in the VCF files, but the report leaves them out of every count and shows them on a line of their own. The rule follows the one that [Tenaillon et al. (2016)](#10-references) applied to the LTEE genomes. It covers 3.5% of REL606 and 0.3% of the 100 kb of Test 1. [`find_repeats.py`](../lib/find_repeats.py) explains it.
-- **No duplicate marking by default.** In a small genome at high depth, independent fragments can start and end at the same position by chance, and marking them would discard valid evidence. Check the duplication rate reported by `fastp` before accepting this default for another dataset. Set `SRA_MARKDUP=yes` to change it.
+- **No duplicate marking by default.** This sample has few duplicates: `samtools markdup` finds 1% of the reads, and marking them gives the same final calls. Check the duplication rate reported by `fastp` before accepting this default for another dataset. Set `SRA_MARKDUP=yes` to change it.
 
 ### The sample of Test 2
 
@@ -132,7 +139,7 @@ bcftools view -H -r NC_000913.3:<POS> \
 
 ### Lower confidence inside SNP clusters
 
-`QUAL` and `GQ` tend to be lower where SNPs sit close together, because the model sees several differences in one window. Read this as a sign of local complexity. Do not call it *calibration*: that would require comparing the reported Phred probabilities with a measured error rate, which this test does not do.
+`QUAL` and `GQ` tend to be lower where SNPs sit close together, because both models also look at the bases around each site. Read this as a sign of local complexity. Do not call it *calibration*: that would require comparing the reported Phred probabilities with a measured error rate, which this test does not do.
 
 ## 5. Test 2: real SRA data
 

@@ -200,6 +200,19 @@ class MutateContigTest(unittest.TestCase):
             end_of_previous = start
         self.assertEqual(mutant, rebuilt)
 
+    def test_clustered_marks_every_snp_with_a_close_neighbour(self):
+        """Also when two SNPs are close by chance, not because one was added."""
+        flags = set()
+        for cluster_prob in (0.0, 0.12):
+            _, variants = mutate(self.seq, cluster_prob=cluster_prob, with_indels=True)
+            snps = [v for v in variants if v["vtype"] == "SNP"]
+            for variant in snps:
+                close = any(0 < abs(variant["pos0"] - other["pos0"]) <= 25 for other in snps)
+                self.assertEqual(variant["clustered"], close, variant["pos0"])
+                flags.add(close)
+            self.assertFalse(any(v["clustered"] for v in variants if v["vtype"] != "SNP"))
+        self.assertEqual(flags, {True, False})
+
     def test_indels_are_left_normalized(self):
         _, variants = mutate(self.seq, with_indels=True)
         for v in variants:

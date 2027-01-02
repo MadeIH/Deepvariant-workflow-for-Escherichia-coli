@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# Test 2 - Step 8: Extract sites for manual inspection in IGV:
+# Test 2 - Step 7: Extract sites for manual inspection in IGV:
 #   1) final calls with VAF < 0.85, or in a repeat  (filtered haploid VCF)
 #   2) discarded candidates with VAF >= 0.20, DP>=10 (raw DeepVariant VCF)
 # Generates TSV (with BAM mean MAPQ & MAPQ0 counts), windowed BED, and an IGV

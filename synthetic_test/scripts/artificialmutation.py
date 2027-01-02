@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Realistic SNP (and optional indel) injector for controlled benchmarking
+SNP (and optional indel) injector for controlled benchmarking
 in haploid bacterial genomes (e.g., E. coli).
 
 Generates:
@@ -13,6 +13,7 @@ import os
 import random
 import sys
 from datetime import datetime, timezone
+from itertools import pairwise
 from typing import TypedDict
 
 TRANSITIONS = {"A": "G", "G": "A", "C": "T", "T": "C"}
@@ -23,6 +24,9 @@ TRANSVERSIONS = {
     "T": ("A", "G"),
 }
 VALID_BASES = {"A", "C", "G", "T"}
+
+# SNPs of a micro-cluster are at most this far apart, in bp.
+CLUSTER_DISTANCE = 25
 
 # Path accepted by open().
 StrPath = str | os.PathLike[str]
@@ -210,6 +214,17 @@ def apply_variants(contig: str, seq: str, variants: list[Variant]) -> str:
     return "".join(chunks)
 
 
+def mark_clusters(variants: list[Variant]) -> None:
+    """Mark the SNPs that have another SNP within CLUSTER_DISTANCE.
+
+    Two SNPs can also be that close by chance, which is just as hard to call.
+    """
+    snps = sorted((v for v in variants if v["vtype"] == "SNP"), key=lambda v: v["pos0"])
+    for left, right in pairwise(snps):
+        if right["pos0"] - left["pos0"] <= CLUSTER_DISTANCE:
+            left["clustered"] = right["clustered"] = True
+
+
 def mutate_contig(
     contig: str, seq: str, args: argparse.Namespace, rng: random.Random
 ) -> tuple[str, list[Variant]]:
@@ -319,7 +334,7 @@ def mutate_contig(
                 file=sys.stderr,
             )
 
-    # 2. Insert SNPs with Ti/Tv bias and local micro-clusters (simulating bacterial recombination)
+    # 2. Insert SNPs with Ti/Tv bias and local micro-clusters
     snps_added = 0
     attempts = 0
     max_attempts = max(500, n_snps * 30)
@@ -334,27 +349,27 @@ def mutate_contig(
         alt_base, subtype = sample_snp(ref_base, args.titv, rng)
         hp = local_homopolymer_len(seq, pos, pos + 1, alt=alt_base)
         blocked.update(range(pos - 1, pos + 2))
-        parent_var: Variant = {
-            "contig": contig,
-            "pos0": pos,
-            "vtype": "SNP",
-            "subtype": subtype,
-            "ref": ref_base,
-            "alt": alt_base,
-            "clustered": False,
-            "hp": hp,
-        }
-        variants.append(parent_var)
+        variants.append(
+            {
+                "contig": contig,
+                "pos0": pos,
+                "vtype": "SNP",
+                "subtype": subtype,
+                "ref": ref_base,
+                "alt": alt_base,
+                "clustered": False,
+                "hp": hp,
+            }
+        )
         snps_added += 1
 
         if spawn_cluster:
             cluster_extra = rng.choice([1, 2])
-            neighbors_added = 0
             for _ in range(cluster_extra):
                 if snps_added >= n_snps:
                     break
                 for _try in range(15):
-                    offset = rng.choice([-1, 1]) * rng.randint(3, 25)
+                    offset = rng.choice([-1, 1]) * rng.randint(3, CLUSTER_DISTANCE)
                     npos = pos + offset
                     if not (margin <= npos <= seq_len - margin - 1):
                         continue
@@ -372,15 +387,12 @@ def mutate_contig(
                             "subtype": nsub,
                             "ref": nref,
                             "alt": nalt,
-                            "clustered": True,
+                            "clustered": False,
                             "hp": nhp,
                         }
                     )
                     snps_added += 1
-                    neighbors_added += 1
                     break
-            if neighbors_added > 0:
-                parent_var["clustered"] = True
 
     if snps_added < n_snps:
         print(
@@ -388,6 +400,8 @@ def mutate_contig(
             f"after {attempts} attempts (density or spacing constraints).",
             file=sys.stderr,
         )
+
+    mark_clusters(variants)
 
     # 3. Apply all edits in a single linear pass (sorted by ascending position)
     variants.sort(key=lambda v: v["pos0"])
@@ -415,7 +429,7 @@ def write_vcf(
         fh.write('##INFO=<ID=VTYPE,Number=1,Type=String,Description="Variant type (SNP, INS, DEL)">\n')
         fh.write('##INFO=<ID=SUBTYPE,Number=1,Type=String,Description="Class (TI/TV for SNP; TANDEM/RAND/DEL_nBP for indels)">\n')
         fh.write('##INFO=<ID=HP,Number=1,Type=Integer,Description="Max local homopolymer length (ref/alt) within +/-6 bp window">\n')
-        fh.write('##INFO=<ID=CLUSTERED,Number=0,Type=Flag,Description="SNP belonging to a local micro-cluster (3-25 bp)">\n')
+        fh.write('##INFO=<ID=CLUSTERED,Number=0,Type=Flag,Description="SNP with another SNP within 25 bp">\n')
         fh.write(f'##FORMAT=<ID=GT,Number=1,Type=String,Description="{gt_desc}">\n')
         fh.write("#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tECOLI_MUTANT\n")
 
@@ -436,7 +450,7 @@ def write_vcf(
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Inject realistic SNPs (and optional indels) into a bacterial genome."
+        description="Inject SNPs (and optional indels) into a bacterial genome."
     )
     parser.add_argument("-r", "--ref", required=True, help="Original reference FASTA.")
     parser.add_argument("-o", "--out-fasta", required=True, help="Output mutant FASTA.")
@@ -451,7 +465,8 @@ def main() -> None:
         "--titv",
         type=float,
         default=2.1,
-        help="Transition/Transversion ratio for SNPs (default: 2.1, realistic for E. coli).",
+        help="Transition/Transversion ratio for SNPs (default: 2.1, the usual value for human "
+        "genomes; spontaneous mutations of wild-type E. coli give 1.3, Lee et al. 2012).",
     )
     parser.add_argument(
         "--cluster-prob",

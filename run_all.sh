@@ -249,14 +249,14 @@ if [[ "${SKIP_SRA}" != "yes" ]]; then
     --out-dir "${SRA_RUN_OUT}" \
     --sra-id "${SRA_ID}"
 
-  run_step "13_sra_bcftools_call" \
+  run_step "12_sra_bcftools_call" \
     "${PROJECT_DIR}/sra_test/scripts/call_bcftools_sra.sh" \
     --ref "${SRA_REF_PATH}" \
     --bam "${SRA_BAM_PATH}" \
     --out-dir "${SRA_RUN_OUT}" \
     --sra-id "${SRA_ID}"
 
-  run_step "14_sra_review_sites" \
+  run_step "13_sra_review_sites" \
     "${PROJECT_DIR}/sra_test/scripts/review_sites_sra.sh" \
     --ref "${SRA_REF_PATH}" \
     --bam "${SRA_BAM_PATH}" \
@@ -265,7 +265,7 @@ if [[ "${SKIP_SRA}" != "yes" ]]; then
 fi
 
 # --- 6. Consolidated report & manifest ----------------------------------------
-run_step "15_global_summary" \
+run_step "14_global_summary" \
   "${PROJECT_DIR}/global_summary.sh" \
   --run-dir "${RUN_DIR}"
 
