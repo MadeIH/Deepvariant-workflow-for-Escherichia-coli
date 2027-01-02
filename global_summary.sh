@@ -113,11 +113,14 @@ have() {
   return "${ok}"
 }
 
-# Split multiallelic sites and left-align indels so that equivalent variants
-# from different callers have the same representation.
+# Split multiallelic sites and blocks of neighbouring changes, and left-align
+# indels, so that equivalent variants from different callers have the same
+# representation. Without --atom-overlaps, a block with two changes at one base
+# would add an extra "*" allele to each.
 normalize_vcf() {
   local ref="$1" in_vcf="$2" out_vcf="$3"
-  bcftools norm -m -any -f "${ref}" -Oz -o "${out_vcf}" "${in_vcf}"
+  bcftools norm -m -any --atomize --atom-overlaps . -f "${ref}" \
+    -Oz -o "${out_vcf}" "${in_vcf}"
   tabix -f -p vcf "${out_vcf}"
 }
 

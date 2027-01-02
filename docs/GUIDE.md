@@ -196,7 +196,7 @@ Record a decision for each site (keep, mask or discard) and the reason for it.
 
 ### Normalization and remaining differences
 
-The same indel can often be written at more than one position. Without a common notation, one variant could be counted as two disagreements. `global_summary.sh` therefore runs `bcftools norm -m -any -f <reference>` on both call sets before intersecting them. It does the same with the calls and the truth set of Test 1. This splits multiallelic sites and left-aligns indels.
+The same indel can often be written at more than one position. Without a common notation, one variant could be counted as two disagreements. `global_summary.sh` therefore runs `bcftools norm` on both call sets before intersecting them, and on the calls and the truth set of Test 1. This left-aligns indels, and splits multiallelic sites and blocks of neighbouring changes. Callers such as FreeBayes write two close SNPs as one block, which would otherwise count as an error although it is right. A block that mixes an indel with other changes can be split in more than one way, so it may still look different.
 
 The three files above contain the normalized records. An indel may therefore appear there at a different position than in `SRR2584863_dv.haploid.vcf.gz`, which keeps DeepVariant's original notation.
 

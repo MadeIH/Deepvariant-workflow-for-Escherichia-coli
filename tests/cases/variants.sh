@@ -95,6 +95,38 @@ test_multiallelic_calls_are_scored_correctly() {
   done
 }
 
+# Callers such as FreeBayes write neighbouring changes as one block. It must match
+# the same changes written one by one: two SNPs (10-13), and a SNP with a deletion
+# at the same base (17-20).
+test_blocks_match_single_changes() {
+  local run="${WORK_DIR}/run" folder name metrics
+  local report="${run}/report" blocks single
+  blocks=("10 CGTA TGTC PASS 1:50:30:0,30:1:50,0" "17 ACGT TGT PASS 1:50:30:0,30:1:50,0")
+  single=("10 C T PASS 1:50:30:0,30:1:50,0" "13 A C PASS 1:50:30:0,30:1:50,0"
+    "17 A T PASS 1:50:30:0,30:1:50,0" "17 AC A PASS 1:50:30:0,30:1:50,0")
+  for folder in synthetic_test sra_test; do
+    mkdir -p "${run}/${folder}/input" "${run}/${folder}/output"
+  done
+  mkdir -p "${run}/synthetic_test/induced"
+  printf '>chr\nACGTACGTACGTACGTACGTACGTACGTACGTACGTACGT\n' > "${WORK_DIR}/ref.fasta"
+  cp "${WORK_DIR}/ref.fasta" "${run}/synthetic_test/input/${SYN_REF_NAME}"
+  cp "${WORK_DIR}/ref.fasta" "${run}/sra_test/input/${SRA_REF_NAME}"
+  write_deepvariant_vcf "${run}/synthetic_test/output/ecoli_haploid_final.vcf.gz" "${blocks[@]}"
+  write_deepvariant_vcf "${WORK_DIR}/truth.vcf.gz" "${single[@]}"
+  bcftools view -o "${run}/synthetic_test/induced/truth.raw.vcf" "${WORK_DIR}/truth.vcf.gz"
+  write_deepvariant_vcf "${run}/sra_test/output/${SRA_ID}_dv.haploid.vcf.gz" "${single[@]}"
+  write_deepvariant_vcf "${run}/sra_test/output/${SRA_ID}_bcftools.haploid.vcf.gz" "${blocks[@]}"
+
+  "${REPO_DIR}/global_summary.sh" --run-dir "${run}" >"${WORK_DIR}/log" 2>&1 \
+    || fail "global_summary.sh: $(tail -n 1 "${WORK_DIR}/log")" || return 1
+  metrics="$(sed -n 2p "${report}/test1_synthetic/benchmark_vs_truth/benchmark_metrics.tsv")"
+  [[ "${metrics}" == $'4\t0\t0\t'* ]] || fail "TP FP FN: ${metrics}" || return 1
+  for name in shared:4 only_deepvariant:0 only_bcftools:0; do
+    [[ "$(grep -vc '^#' "${report}/test2_sra_real/comparison_dv_vs_bcftools/${name%:*}.vcf")" \
+      -eq "${name#*:}" ]] || fail "expected ${name}" || return 1
+  done
+}
+
 # Reads of something else, or none left after fastp, must not end in a
 # successful run with no variants.
 test_alignment_without_mapped_reads_fails() {
