@@ -1,0 +1,22 @@
+cff-version: 1.2.0
+message: >-
+  If you use this repository, please cite it with the commit you ran, and cite
+  the tools and data listed in the README.
+type: software
+title: DeepVariant Workflow for Escherichia coli
+abstract: >-
+  A reproducible Bash pipeline that runs DeepVariant, a variant caller trained
+  on human genomes, on a haploid bacterium. It scores the calls against a
+  synthetic truth set and compares them with bcftools on real Illumina data.
+authors:
+  - given-names: Omar
+    family-names: Valerio Lopez
+license: MIT
+repository-code: https://github.com/MadeIH/Deepvariant-workflow-for-Escherichia-coli
+keywords:
+  - variant calling
+  - DeepVariant
+  - Escherichia coli
+  - bacterial genomics
+  - haploid
+  - reproducibility
